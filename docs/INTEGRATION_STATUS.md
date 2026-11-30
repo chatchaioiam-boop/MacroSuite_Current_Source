@@ -1,0 +1,66 @@
+# Integration Status — 7 Systems
+
+Branch: `integration/7-systems-unification`
+
+This is a source-review status, not a build or runtime test report.
+
+## Changes committed on this branch
+
+- Added `docs/INTEGRATION_7_SYSTEMS.md` describing the target architecture and staged integration.
+- Added `docs/SHARED_FRAME_RING_PROTOCOL_V2.md` and changed `SharedFrameRing.cs` to protocol v2:
+  - explicit 64-byte header with non-overlapping fields;
+  - producer-selected active slot;
+  - named-mutex synchronization;
+  - checked dimensions and exact payload copy length;
+  - reader validates protocol version and mapping capacity;
+  - reader can consume the latest published frame after connecting.
+- Corrected DwmCap:
+  - GetWindowDisplayAffinity is declared as BOOL;
+  - x64 GetWindowLongPtr is used for extended styles;
+  - DWM composition HRESULT is checked;
+  - invalid HWND and cancellation are handled.
+- Changed diagnostics verdict semantics:
+  - `PreflightPassed` means no preflight blocker/warning;
+  - it does not claim capture has been verified;
+  - runtime verification is performed separately by waiting for a valid first frame.
+- Hardened CaptureOrchestrator:
+  - serializes Start/Stop/recovery;
+  - waits up to four seconds for the first valid frame;
+  - attempts GDI if WGC cannot start or cannot produce a valid first frame;
+  - limits WGC-to-GDI recovery to one transition per run.
+- Hardened WGC callback:
+  - synchronizes callback with stop/dispose;
+  - reports callback exceptions as capture faults;
+  - no longer advertises ZeroCopy because the provider maps a staging texture.
+- Hardened GDI provider:
+  - validates HWND and dimensions;
+  - checks DC/DIB setup;
+  - emits no frame when both BitBlt and PrintWindow fail;
+  - reports loop failures instead of silently terminating.
+- Hardened NativeInjector:
+  - validates HWND/PID and DLL path;
+  - uses IsWow64Process2 and rejects mismatched architectures;
+  - requests narrower process rights;
+  - checks remote write length and wait/thread results;
+  - does not free the remote path buffer if the remote LoadLibrary thread times out;
+  - explicitly does not claim that MsHook_Install or the named pipe is connected.
+
+## Blocking integration work still open
+
+1. **Repository layout:** the current tree has project files and source files at repository root, while `MacroSuite.sln` points to `src/MacroSuite.*` paths and project references point to sibling project directories. This layout must be normalized before a trustworthy solution build.
+2. **Main WPF shell:** `MainWindow.xaml` declares WebView2, but the reviewed tree has no WebView2 package reference or UI initialization/bridge. The current loading overlay therefore has no verified route to a working UI.
+3. **MacroWorker integration:** the existing MacroWorker uses the legacy pull-based `IWindowCaptureProvider.Capture(hwnd)` returning OpenCvSharp Mat. MacroSuite CaptureOrchestrator is push-based `ICaptureProvider.StartAsync(..., ICaptureSink)`. No tested adapter currently joins these contracts. Preserve MacroWorker and state machine; implement and test an adapter rather than rewriting the worker.
+4. **Hook installation:** NativeInjector currently loads a DLL only. It does not call the exported `MsHook_Install(pipeName)`; HookClient will not receive a pipe connection merely because LoadLibrary succeeded.
+5. **DMO architecture:** the confirmed DMO target is x86, while the current HookDll project is x64-only. The corrected injector deliberately rejects mismatched architectures. An x86 HookDll plus an x86 helper/controller boundary is required before DMO hook integration can be enabled.
+6. **Native hook lifecycle:** do not unload HookDll until `MsHook_Uninstall` has completed. DllMain must not perform complex trampoline teardown under Loader Lock.
+7. **Verification:** no Windows build, unit test, WGC runtime test, DMO runtime test, or hook integration test has been run against this branch.
+
+## Next implementation order
+
+1. Normalize source/project layout and restore a reproducible Windows build.
+2. Restore a functioning Main WPF shell and central module lifecycle.
+3. Add a pull adapter from CaptureOrchestrator frames to the legacy MacroWorker without changing its state machine.
+4. Complete HookClient export invocation for same-bitness targets; then build/test the x86 hook/helper path for DMO.
+5. Add automated tests for SharedFrame protocol v2 and lifecycle/fallback behavior.
+6. Run Windows build and real DMO regression tests.
+7. Only then remove duplicate or obsolete source files.
