@@ -31,7 +31,7 @@ public sealed class MacroWorker
     {
         _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;
         _ownsCaptureProvider = captureProvider is null;
-        _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter();
+        _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter(_log);
         _inputProvider = inputProvider ?? ProviderRegistry.GetInput("window-message");
     }
 
