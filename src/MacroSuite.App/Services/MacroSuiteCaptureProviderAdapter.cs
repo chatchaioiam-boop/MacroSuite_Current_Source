@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using OpenCvSharp;
 using MacroSuite.Capture.Abstractions;
 
@@ -93,18 +92,10 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
             frame.Stride < checked(frame.Width * 4))
             throw new InvalidDataException("MacroSuite capture returned an invalid BGRA FrameView");
 
-        using var bgra = new Mat(frame.Height, frame.Width, MatType.CV_8UC4);
-        int rowBytes = checked(frame.Width * 4);
-        int destinationStride = checked((int)bgra.Step());
-        var rowBuffer = new byte[rowBytes];
-        for (int y = 0; y < frame.Height; y++)
-        {
-            nint source = IntPtr.Add(frame.Data, checked(y * frame.Stride));
-            nint destination = IntPtr.Add(bgra.Data, checked(y * destinationStride));
-            Marshal.Copy(source, rowBuffer, 0, rowBytes);
-            Marshal.Copy(rowBuffer, 0, destination, rowBytes);
-        }
-
+        // FrameView.Data is borrowed only during this callback. Wrap it without
+        // copying, then convert synchronously into an owned BGR Mat for MacroWorker.
+        using var bgra = new Mat(frame.Height, frame.Width, MatType.CV_8UC4,
+            frame.Data, (long)frame.Stride);
         var bgr = new Mat();
         Cv2.CvtColor(bgra, bgr, ColorConversionCodes.BGRA2BGR);
 
