@@ -86,7 +86,7 @@ namespace {
                         else WriteLine(pipe, "ERR HANDSHAKE\n");
                     } else if (command == "KD" || command == "KU") {
                         input >> vk >> scan >> extended;
-                        if (input.fail() || vk > 255 || scan > 0x7F || extended > 1) WriteLine(pipe, "ERR KEY\n");
+                        if (input.fail() || vk > 255 || scan == 0 || scan > 0x7F || extended > 1) WriteLine(pipe, "ERR KEY\n");
                         else {
                             const bool down = command == "KD";
                             InputOverlay::SetKey(vk, down);
