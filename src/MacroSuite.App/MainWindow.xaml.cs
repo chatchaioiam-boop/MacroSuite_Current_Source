@@ -106,7 +106,7 @@ public partial class MainWindow : Window
                     await DisconnectFrameReaderAsync();
                     break;
                 case "hookStatus":
-                    Send("status", "Hook ยังไม่เปิดใช้: ต้องเชื่อม MsHook_Install(pipeName) และสร้าง x86 Hook DLL/helper สำหรับ DMO ก่อน");
+                    ShowHookReadiness();
                     break;
                 default:
                     Send("error", "Unknown command: " + command);
@@ -234,7 +234,8 @@ public partial class MainWindow : Window
             AttackKey = ReadString(root, "attackKey", "1"),
             Threshold = ReadDouble(root, "threshold", 0.80),
             LoopDelay = ReadDouble(root, "loopDelay", 0.12),
-            SendTarget = "fallback"
+            SendTarget = "fallback",
+            InputProvider = ReadString(root, "inputProvider", "window-message")
         };
 
         var worker = new MacroWorker(config, _macroCts.Token,
@@ -269,6 +270,16 @@ public partial class MainWindow : Window
             _macroCts = null;
         }
         Send("status", "Macro stopped");
+    }
+
+    void ShowHookReadiness()
+    {
+        string helper = Path.Combine(AppContext.BaseDirectory, "hooks", "MacroSuite.DmoHook.Helper.exe");
+        string dll = Path.Combine(AppContext.BaseDirectory, "hooks", "DmoHookPipe.dll");
+        bool ready = File.Exists(helper) && File.Exists(dll);
+        Send("status", ready
+            ? "x86 DMO Hook artifacts present. Select DirectInput Hook in Macro Controller; runtime injection and key delivery will be checked on first use."
+            : $"x86 DMO Hook not packaged. helper={File.Exists(helper)}, dll={File.Exists(dll)}");
     }
 
     async Task RunInputTestAsync()
@@ -405,11 +416,13 @@ pre{white-space:pre-wrap;overflow:auto;max-height:240px;background:#07111d;paddi
 <label class="hint">Shared Memory Producer name (เว้นว่างถ้าไม่ใช้)</label><input id="producer" placeholder="MacroSuite.FrameGrab.1234">
 <div class="row"><button onclick="send('startCapture',{fps:+val('fps'),producerName:val('producer')})">Start Capture</button><button class="warn" onclick="send('stopCapture')">Stop Capture</button></div>
 <div id="frames" class="hint">Frames: 0</div></section>
-<section><h2>3. Macro Controller</h2><label class="hint">Search / HP100 / HP0 templates</label>
+<section><h2>3. Macro Controller</h2><label class="hint">Input Provider</label>
+<select id="inputProvider"><option value="window-message">Window Message (default)</option><option value="directinput-hook">DirectInput Hook · x86 helper for DMO</option><option value="post-message">PostMessage (experimental)</option></select>
+<label class="hint">Search / HP100 / HP0 templates</label>
 <input id="search" placeholder="Search template path"><input id="hp100" placeholder="HP100 template path"><input id="hp0" placeholder="HP0 template path">
 <div class="row"><input id="attack" value="1" placeholder="Attack key"><input id="target" value="TAB" placeholder="Target key"></div>
 <div class="row"><input id="threshold" type="number" value="0.80" step="0.01"><input id="delay" type="number" value="0.12" step="0.01"></div>
-<div class="row"><button onclick="send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKey:val('attack'),targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay')})">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div>
+<div class="row"><button onclick="send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKey:val('attack'),targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider')})">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div>
 <div id="macro" class="hint">Macro not running</div></section>
 <section><h2>4. FrameGrab Reader</h2><label class="hint">Connect to an existing compatible Shared Memory Producer</label>
 <input id="reader" placeholder="Shared Memory name">
@@ -418,7 +431,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:240px;background:#07111d;paddi
 <section><h2>5. Input Testing</h2><p class="hint">ทดสอบ PostMessage / SendMessage / SendInput; เส้นทาง SendInput อาจย้าย cursor และเปลี่ยน foreground ชั่วคราว</p>
 <button onclick="if(confirm('อนุญาตให้ทดสอบ input กับหน้าต่างเป้าหมายหรือไม่?'))send('inputTest')">Run ForegroundInputTest</button>
 <pre id="inputResults">ยังไม่มีผล Input Test</pre></section>
-<section><h2>6. Injector / Hook</h2><p class="hint">สถานะปัจจุบัน: x64 HookDll ยังไม่เรียก MsHook_Install(pipeName) และ DMO เป้าหมายเป็น x86 จึงยังไม่เปิดใช้การ Inject</p>
+<section><h2>6. Injector / Hook</h2><p class="hint">DMO x86 ใช้ DmoHookPipe.dll ผ่าน helper x86 แยก process; Main WPF ยังคงเป็น controller หลัก</p>
 <button class="secondary" onclick="send('hookStatus')">Show Hook Readiness</button></section>
 <section class="full"><h2>System Log</h2><pre id="log"></pre></section>
 </div>
