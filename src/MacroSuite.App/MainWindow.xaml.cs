@@ -287,10 +287,25 @@ public partial class MainWindow : Window
     {
         string helper = Path.Combine(AppContext.BaseDirectory, "hooks", "MacroSuite.DmoHook.Helper.exe");
         string dll = Path.Combine(AppContext.BaseDirectory, "hooks", "DmoHookPipe.dll");
-        bool ready = File.Exists(helper) && File.Exists(dll);
-        Send("status", ready
-            ? "x86 DMO Hook artifacts present. Select DirectInput Hook in Macro Controller; runtime injection and key delivery will be checked on first use."
-            : $"x86 DMO Hook not packaged. helper={File.Exists(helper)}, dll={File.Exists(dll)}");
+        bool helperExists = File.Exists(helper);
+        bool dllExists = File.Exists(dll);
+        bool ready = helperExists && dllExists;
+
+        var result = new
+        {
+            ready,
+            helperExists,
+            dllExists,
+            helperPath = helper,
+            dllPath = dll,
+            message = ready
+                ? "พบไฟล์ x86 Helper และ Hook DLL ครบแล้ว แต่ยังไม่ได้ยืนยันการ Inject หรือการรับ Key ในเกมจริง"
+                : "ไฟล์ Hook ยังไม่ครบ ตรวจสอบรายละเอียดด้านล่าง"
+        };
+
+        Send("hookReadiness", result);
+        Send("status", ready ? "Hook package readiness: READY (runtime not yet verified)" : "Hook package readiness: INCOMPLETE");
+        Send("log", $"Hook readiness: helper={helperExists}; dll={dllExists}; runtime injection not tested");
     }
 
     async Task RunInputTestAsync()
@@ -405,63 +420,108 @@ public partial class MainWindow : Window
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MacroSuite</title>
 <style>
-:root{color-scheme:dark;font-family:Segoe UI,Arial;background:#08111f;color:#e8f0fa}
-body{margin:0;padding:22px}h1{margin:0 0 6px;font-size:25px}small,.muted{color:#93a7bf}
-.layout{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
-section{background:#111e30;border:1px solid #263850;border-radius:12px;padding:16px;min-width:0}
-h2{font-size:16px;margin:0 0 12px;color:#b9d4f2}
-button{background:#1d4d77;color:white;border:0;border-radius:7px;padding:9px 12px;margin:4px;cursor:pointer}
-button.secondary{background:#33445b}button.warn{background:#7b3e36}
-input,select{background:#091625;color:#e8f0fa;border:1px solid #344a64;border-radius:6px;padding:8px;width:100%;box-sizing:border-box;margin:4px 0 8px}
-.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.status{padding:10px;background:#0a1929;border-radius:7px;margin-top:8px;color:#9fd3ff}
-pre{white-space:pre-wrap;overflow:auto;max-height:240px;background:#07111d;padding:10px;border-radius:8px;font-size:12px}
-.full{grid-column:1/-1}.hint{font-size:12px;color:#93a7bf;line-height:1.5}
+:root{color-scheme:dark;font-family:"Segoe UI",Tahoma,sans-serif;background:#070d18;color:#e8f1ff;--panel:#101b2c;--panel2:#142238;--line:#223650;--muted:#8da5c2;--teal:#42dfc1;--blue:#65a9ff;--danger:#ff7e83}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 72% -12%,#153b58 0,transparent 40%),#070d18}
+button,input,select{font:inherit}button{border:1px solid transparent;background:linear-gradient(135deg,#167e83,#1766a1);color:#f4ffff;border-radius:9px;padding:10px 15px;cursor:pointer;font-weight:600;transition:.18s}
+button:hover{filter:brightness(1.16);transform:translateY(-1px)}button.secondary{background:#1b2b42;border-color:#304660;color:#dceaff}button.warn{background:#512b38;border-color:#77404a;color:#ffdce0}
+input,select{background:#091525;color:#e7f1ff;border:1px solid #2b405b;border-radius:8px;padding:10px 11px;width:100%;margin:5px 0 10px;outline:none}
+input:focus,select:focus{border-color:#42cdbd;box-shadow:0 0 0 3px #42cdbd20}label,.hint{font-size:12px;color:var(--muted);line-height:1.6}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}.sidebar{border-right:1px solid #1d3048;background:#091321ee;padding:24px 16px;display:flex;flex-direction:column;gap:28px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 9px}.brand-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#42dfc1,#2477b8);display:grid;place-items:center;color:#071622;font-size:20px;font-weight:900;box-shadow:0 8px 24px #28cdb533}
+.brand strong{font-size:16px;letter-spacing:1.2px}.brand small{display:block;color:#7893b2;font-size:10px;letter-spacing:1.7px;margin-top:3px}
+.nav-label{font-size:10px;color:#617b99;letter-spacing:1.8px;padding:0 12px;margin-bottom:8px}.nav{display:grid;gap:6px}.nav button{display:flex;align-items:center;gap:12px;text-align:left;background:transparent;border:1px solid transparent;color:#91a7c1;padding:12px;border-radius:9px;font-weight:500}.nav button .ico{width:20px;text-align:center;color:#6f93b8}.nav button.active{background:linear-gradient(90deg,#15384a,#10243a);border-color:#24566a;color:#eafffb}.nav button.active .ico{color:var(--teal)}
+.sidebar-foot{margin-top:auto;padding:14px;border:1px solid #1e354c;border-radius:12px;background:#0d1a2a}.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 12px #42dfc1;margin-right:7px}
+main{min-width:0;padding:28px clamp(18px,3vw,42px) 40px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:28px}.eyebrow{font-size:10px;color:var(--teal);letter-spacing:2px;text-transform:uppercase}.page-title{font-size:26px;font-weight:700;margin:5px 0}.subtitle{color:var(--muted);font-size:13px}.top-actions{display:flex;gap:8px;align-items:center}
+.view{display:none}.view.active{display:block}.hero{padding:25px 28px;border:1px solid #28516a;border-radius:16px;background:linear-gradient(112deg,#102d3d 0%,#11243a 55%,#17233b 100%);position:relative;overflow:hidden;margin-bottom:18px}
+.hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid #42dfc122;border-radius:50%;right:5%;top:-100px;box-shadow:0 0 0 28px #42dfc10a,0 0 0 58px #42dfc108}
+.hero h2{font-size:22px;margin:0 0 7px}.hero p{color:#a6bfd6;margin:0;font-size:13px;max-width:680px;line-height:1.7}.hero .hero-tag{display:inline-block;color:var(--teal);font-size:10px;letter-spacing:1.8px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:18px}.stat,.panel{background:linear-gradient(145deg,#111f32,#0e1929);border:1px solid var(--line);border-radius:13px}.stat{padding:16px}.stat .k{font-size:11px;color:var(--muted)}.stat .v{font-size:19px;font-weight:700;margin:7px 0 3px}.stat .sub{font-size:10px;color:#6f8ba9}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.panel{padding:19px;min-width:0;margin-bottom:14px}.panel h2{font-size:15px;margin:0 0 14px;display:flex;align-items:center;gap:9px}.panel h2:before{content:"";width:3px;height:17px;border-radius:3px;background:var(--teal)}
+.panel p{margin:0 0 12px}.row{display:flex;gap:9px;align-items:center}.row>*{flex:1;min-width:0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}.status{padding:12px 15px;background:#0d1c2c;border:1px solid #24445a;border-radius:10px;color:#bde9e7;font-size:12px;margin-bottom:18px;line-height:1.5}
+pre{white-space:pre-wrap;overflow:auto;max-height:280px;background:#081321;border:1px solid #1c3048;padding:12px;border-radius:9px;font-size:11px;color:#b7cbe1;line-height:1.55;margin:8px 0 0}
+#hookReadiness{display:none;margin-top:12px;padding:13px;border:1px solid #28516a;background:#0b1b2b;border-radius:9px;font-size:12px;line-height:1.7;overflow-wrap:anywhere}#hookReadiness.show{display:block}.good{color:var(--teal)}.bad{color:var(--danger)}
+.full{grid-column:1/-1}.section-note{font-size:11px;color:#7893b2;margin-top:9px;line-height:1.6}
+@media(max-width:900px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:20px 9px}.brand{justify-content:center;padding:0}.brand-copy,.nav-label,.nav button .nav-text,.sidebar-foot{display:none}.nav button{justify-content:center;padding:13px}.nav button .ico{font-size:17px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.app{display:block}.sidebar{position:sticky;top:0;z-index:4;flex-direction:row;align-items:center;padding:8px;border-right:0;border-bottom:1px solid var(--line)}.brand{display:none}.nav{display:flex;justify-content:space-around;width:100%;gap:2px}.nav button{padding:10px 8px}.nav button .nav-text{display:none}main{padding:20px 13px}.topbar{align-items:flex-start}.grid{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:12px}.hero{padding:20px}.top-actions{display:none}}
 </style></head><body>
-<h1>MacroSuite</h1><small>WPF Main Controller · WGC → GDI fallback · Diagnostics · MacroWorker · FrameGrab · Input Test</small>
-<div class="status" id="status">กำลังเชื่อมต่อ Main WPF...</div>
-<div class="layout">
-<section><h2>1. Target Window</h2><button onclick="send('refreshWindows')">Refresh Windows</button>
-<select id="windows"><option value="">เลือกหน้าต่างเกม</option></select><button onclick="send('selectWindow',{hwnd:val('windows')})">Select Target</button>
-<div id="selected" class="hint">ยังไม่ได้เลือกหน้าต่าง</div><button class="secondary" onclick="send('diagnostics')">Run DmoDiag + DwmCap</button><pre id="diagnostics">ยังไม่มีผล Diagnostics</pre></section>
-<section><h2>2. Background Capture</h2><label class="hint">FPS</label><input id="fps" type="number" value="30" min="1" max="120">
-<label class="hint">Shared Memory Producer name (เว้นว่างถ้าไม่ใช้)</label><input id="producer" placeholder="MacroSuite.FrameGrab.1234">
-<div class="row"><button onclick="send('startCapture',{fps:+val('fps'),producerName:val('producer')})">Start Capture</button><button class="warn" onclick="send('stopCapture')">Stop Capture</button></div>
-<div id="frames" class="hint">Frames: 0</div></section>
-<section><h2>3. Macro Controller</h2><label class="hint">Input Provider</label>
-<select id="inputProvider"><option value="window-message">Window Message (default)</option><option value="directinput-hook">DirectInput Hook · x86 helper for DMO</option><option value="post-message">PostMessage (experimental)</option></select>
-<label class="hint">Search / HP100 / HP0 templates</label>
-<input id="search" placeholder="Search template path"><input id="hp100" placeholder="HP100 template path"><input id="hp0" placeholder="HP0 template path">
-<div class="row"><input id="attack" value="1" placeholder="Attack key"><input id="target" value="TAB" placeholder="Target key"></div>
-<div class="row"><input id="threshold" type="number" value="0.80" step="0.01"><input id="delay" type="number" value="0.12" step="0.01"></div>
-<div class="row"><button onclick="send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKey:val('attack'),targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider')})">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div>
-<div id="macro" class="hint">Macro not running</div></section>
-<section><h2>4. FrameGrab Reader</h2><label class="hint">Connect to an existing compatible Shared Memory Producer</label>
-<input id="reader" placeholder="Shared Memory name">
-<div class="row"><button onclick="send('connectFrameReader',{name:val('reader')})">Connect Reader</button><button class="secondary" onclick="send('disconnectFrameReader')">Disconnect</button></div>
-<div id="readerStatus" class="hint">Reader disconnected</div></section>
-<section><h2>5. Input Testing</h2><p class="hint">ทดสอบ PostMessage / SendMessage / SendInput; เส้นทาง SendInput อาจย้าย cursor และเปลี่ยน foreground ชั่วคราว</p>
-<button onclick="if(confirm('อนุญาตให้ทดสอบ input กับหน้าต่างเป้าหมายหรือไม่?'))send('inputTest')">Run ForegroundInputTest</button>
-<pre id="inputResults">ยังไม่มีผล Input Test</pre></section>
-<section><h2>6. Injector / Hook</h2><p class="hint">DMO x86 ใช้ DmoHookPipe.dll ผ่าน helper x86 แยก process; Main WPF ยังคงเป็น controller หลัก</p>
-<button class="secondary" onclick="send('hookStatus')">Show Hook Readiness</button></section>
-<section class="full"><h2>System Log</h2><pre id="log"></pre></section>
-</div>
+<div class="app">
+<aside class="sidebar">
+ <div class="brand"><div class="brand-mark">M</div><div class="brand-copy"><strong>MACROSUITE</strong><small>DMO VISUAL AUTOMATION</small></div></div>
+ <div><div class="nav-label">WORKSPACE</div><nav class="nav">
+  <button class="active" data-view="dashboard"><span class="ico">◈</span><span class="nav-text">Dashboard</span></button>
+  <button data-view="game"><span class="ico">▣</span><span class="nav-text">Game Window</span></button>
+  <button data-view="vision"><span class="ico">◉</span><span class="nav-text">Vision & Capture</span></button>
+  <button data-view="macro"><span class="ico">⌘</span><span class="nav-text">Macro Controller</span></button>
+  <button data-view="monitor"><span class="ico">▤</span><span class="nav-text">Monitor & Tools</span></button>
+  <button data-view="logs"><span class="ico">≡</span><span class="nav-text">System Logs</span></button>
+ </nav></div>
+ <div class="sidebar-foot"><div class="hint"><span class="live-dot"></span>Controller connected</div><div class="hint" style="margin-top:6px">WPF Engine · WebView2</div></div>
+</aside>
+<main>
+ <header class="topbar"><div><div class="eyebrow">CONTROL CENTER / DMO</div><div class="page-title" id="pageTitle">Dashboard</div><div class="subtitle">Unified capture, vision and automation workspace</div></div><div class="top-actions"><button class="secondary" onclick="send('refreshWindows')">↻ Refresh Windows</button></div></header>
+ <div class="status" id="status">กำลังเชื่อมต่อ Main WPF...</div>
+ <section class="view active" id="view-dashboard">
+  <div class="hero"><div class="hero-tag">MACROSUITE INTEGRATED PLATFORM</div><h2>DMO Visual Macro Control Center</h2><p>จัดการหน้าต่างเกม ระบบจับภาพ วิเคราะห์ภาพ และ Macro จากพื้นที่ควบคุมเดียว พร้อมแสดงสถานะของแต่ละระบบอย่างชัดเจน</p></div>
+  <div class="stats">
+   <div class="stat"><div class="k">TARGET WINDOW</div><div class="v" id="dashTarget">Not selected</div><div class="sub" id="dashPid">เลือกหน้าต่างเกมเพื่อเริ่มต้น</div></div>
+   <div class="stat"><div class="k">CAPTURE BACKEND</div><div class="v" id="dashCapture">Stopped</div><div class="sub" id="dashFrames">Frames: 0</div></div>
+   <div class="stat"><div class="k">MACRO ENGINE</div><div class="v" id="dashMacro">Idle</div><div class="sub">Search → HP100 → Attack → HP0</div></div>
+   <div class="stat"><div class="k">HOOK PACKAGE</div><div class="v" id="dashHook">Not checked</div><div class="sub">x86 helper + DMO hook DLL</div></div>
+  </div>
+  <div class="grid"><div class="panel"><h2>Quick Actions</h2><p class="hint">เริ่มต้นด้วยการค้นหาและเลือกหน้าต่างเกม</p><div class="actions"><button onclick="send('refreshWindows')">Find Game Window</button><button class="secondary" onclick="showView('game')">Configure Target</button><button class="secondary" onclick="showView('vision')">Capture Settings</button></div></div>
+  <div class="panel"><h2>System Overview</h2><div class="hint">Capture: WGC primary with GDI fallback</div><div class="hint">Diagnostics: DmoDiag + DwmCap</div><div class="hint">Frame transport: SharedFrameRing v2</div><div class="hint">Hook architecture: x86 helper for DMO</div></div></div>
+ </section>
+ <section class="view" id="view-game">
+  <div class="panel"><h2>Target Window</h2><p class="hint">ค้นหาและเลือกหน้าต่าง Digimon Masters Online ที่ต้องการควบคุม</p><div class="actions"><button onclick="send('refreshWindows')">Refresh Windows</button></div>
+  <select id="windows"><option value="">เลือกหน้าต่างเกม</option></select><button onclick="send('selectWindow',{hwnd:val('windows')})">Select Target</button>
+  <div id="selected" class="section-note">ยังไม่ได้เลือกหน้าต่าง</div></div>
+  <div class="panel"><h2>Environment Diagnostics</h2><p class="hint">ตรวจสอบความพร้อมของระบบจับภาพและ Desktop Composition</p><button class="secondary" onclick="send('diagnostics')">Run DmoDiag + DwmCap</button><pre id="diagnostics">ยังไม่มีผล Diagnostics</pre></div>
+ </section>
+ <section class="view" id="view-vision">
+  <div class="grid"><div class="panel"><h2>Background Capture</h2><label>Capture FPS</label><input id="fps" type="number" value="30" min="1" max="120">
+  <label>Shared Memory Producer name (ไม่บังคับ)</label><input id="producer" placeholder="MacroSuite.FrameGrab.1234">
+  <div class="actions"><button onclick="send('startCapture',{fps:+val('fps'),producerName:val('producer')})">Start Capture</button><button class="warn" onclick="send('stopCapture')">Stop Capture</button></div>
+  <div id="frames" class="section-note">Frames: 0</div></div>
+  <div class="panel"><h2>Capture Pipeline</h2><div class="hint">Primary: Windows Graphics Capture (WGC)</div><div class="hint">Fallback: GDI BitBlt</div><div class="hint">Diagnostics: DmoDiag / DwmCap</div><div class="hint">Frame validation: first-frame and quality checks</div></div></div>
+ </section>
+ <section class="view" id="view-macro">
+  <div class="panel"><h2>Macro Controller</h2><div class="grid">
+   <div><label>Input Provider</label><select id="inputProvider"><option value="window-message">Window Message (default)</option><option value="directinput-hook">DirectInput Hook · x86 helper for DMO</option><option value="post-message">PostMessage (experimental)</option></select></div>
+   <div><label>Detection Threshold</label><input id="threshold" type="number" value="0.80" step="0.01"></div>
+   <div><label>Search Template Path</label><input id="search" placeholder="Search template path"></div><div><label>HP100 Template Path</label><input id="hp100" placeholder="HP100 template path"></div>
+   <div><label>HP0 Template Path</label><input id="hp0" placeholder="HP0 template path"></div><div><label>Loop Delay (seconds)</label><input id="delay" type="number" value="0.12" step="0.01"></div>
+   <div><label>Attack Key</label><input id="attack" value="1" placeholder="Attack key"></div><div><label>Target Key</label><input id="target" value="TAB" placeholder="Target key"></div>
+  </div><div class="actions"><button onclick="send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKey:val('attack'),targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider')})">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div><div id="macro" class="section-note">Macro not running</div></div>
+ </section>
+ <section class="view" id="view-monitor">
+  <div class="grid"><div class="panel"><h2>FrameGrab Reader</h2><p class="hint">เชื่อมต่อ Shared Memory Producer ที่รองรับ SharedFrameRing v2</p><input id="reader" placeholder="Shared Memory name"><div class="actions"><button onclick="send('connectFrameReader',{name:val('reader')})">Connect Reader</button><button class="secondary" onclick="send('disconnectFrameReader')">Disconnect</button></div><div id="readerStatus" class="section-note">Reader disconnected</div></div>
+  <div class="panel"><h2>Input Testing</h2><p class="hint">ทดสอบ PostMessage / SendMessage / SendInput กับหน้าต่างเป้าหมาย โดยต้องยืนยันก่อนเริ่ม</p><button onclick="if(confirm('อนุญาตให้ทดสอบ input กับหน้าต่างเป้าหมายหรือไม่?'))send('inputTest')">Run ForegroundInputTest</button><pre id="inputResults">ยังไม่มีผล Input Test</pre></div>
+  <div class="panel full"><h2>Injector / Hook Readiness</h2><p class="hint">DMO เป็น x86 จึงใช้ DmoHookPipe.dll ผ่าน helper x86 แยก process; การพบไฟล์ยังไม่ถือว่าผ่าน runtime injection</p><button class="secondary" onclick="send('hookStatus')">Show Hook Readiness</button><div id="hookReadiness"></div></div></div>
+ </section>
+ <section class="view" id="view-logs"><div class="panel"><h2>System Log</h2><pre id="log"></pre></div></section>
+</main></div>
 <script>
 const val=id=>document.getElementById(id).value;
 const send=(command,data={})=>window.chrome.webview.postMessage({command,...data});
+const titles={dashboard:"Dashboard",game:"Game Window",vision:"Vision & Capture",macro:"Macro Controller",monitor:"Monitor & Tools",logs:"System Logs"};
+function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));document.getElementById('pageTitle').textContent=titles[name]||"Dashboard";}
+document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 window.chrome.webview.addEventListener('message',e=>{
  const m=e.data,d=m.data;
  if(m.type==='status')document.getElementById('status').textContent=d;
  if(m.type==='error')log('ERROR: '+d);
  if(m.type==='log')log(d);
  if(m.type==='windows'){const s=document.getElementById('windows');s.innerHTML='<option value="">เลือกหน้าต่างเกม</option>';d.forEach(w=>{const o=document.createElement('option');o.value=w.hwnd;o.textContent=w.title+' | '+w.executable+' | PID '+w.processId;s.appendChild(o);});}
- if(m.type==='selected')document.getElementById('selected').textContent=d.title+' | '+d.className+' | PID '+d.processId+' | '+d.hwnd;
+ if(m.type==='selected'){document.getElementById('selected').textContent=d.title+' | '+d.className+' | PID '+d.processId+' | '+d.hwnd;document.getElementById('dashTarget').textContent=d.title;document.getElementById('dashPid').textContent='PID '+d.processId+' · '+d.hwnd;}
  if(m.type==='diagnostics')document.getElementById('diagnostics').textContent=JSON.stringify(d,null,2);
- if(m.type==='frames')document.getElementById('frames').textContent='Frames received: '+d;
- if(m.type==='macroStatus')document.getElementById('macro').textContent=JSON.stringify(d);
+ if(m.type==='frames'){document.getElementById('frames').textContent='Frames received: '+d;document.getElementById('dashFrames').textContent='Frames: '+d;}
+ if(m.type==='status'&&String(d).includes('Capture started'))document.getElementById('dashCapture').textContent='Running';
+ if(m.type==='status'&&String(d).includes('Capture stopped'))document.getElementById('dashCapture').textContent='Stopped';
+ if(m.type==='macroStatus'){document.getElementById('macro').textContent=JSON.stringify(d);document.getElementById('dashMacro').textContent=d.state||"Running";}
  if(m.type==='telemetry')log('Telemetry: '+d);
  if(m.type==='inputResults')document.getElementById('inputResults').textContent=JSON.stringify(d,null,2);
  if(m.type==='frameRead')document.getElementById('readerStatus').textContent='Seq '+d.producerSeq+' · '+d.width+'x'+d.height+' · stride '+d.stride;
+ if(m.type==='hookReadiness'){const box=document.getElementById('hookReadiness');box.classList.add('show');box.innerHTML='<strong class="'+(d.ready?'good':'bad')+'">'+(d.ready?'PACKAGE READY':'PACKAGE INCOMPLETE')+'</strong><div>'+d.message+'</div><div>Helper: '+(d.helperExists?'พบไฟล์':'ไม่พบไฟล์')+' · DLL: '+(d.dllExists?'พบไฟล์':'ไม่พบไฟล์')+'</div><div class="hint">Helper path: '+d.helperPath+'</div><div class="hint">DLL path: '+d.dllPath+'</div>';document.getElementById('dashHook').textContent=d.ready?'Ready':'Incomplete';}
 });
 function log(s){const p=document.getElementById('log');p.textContent+=String(s)+'\n';p.scrollTop=p.scrollHeight;}
 </script></body></html>
