@@ -43,6 +43,7 @@ public sealed class GdiBitBltProvider : ICaptureProvider
     Task? _loop;
     ICaptureSink? _sink;
     ulong _id;
+    int _consecutiveFailures;
     volatile bool _running;
 
     public Task StartAsync(CaptureRequest request, ICaptureSink sink, CancellationToken ct)
@@ -61,6 +62,7 @@ public sealed class GdiBitBltProvider : ICaptureProvider
 
         _hwnd = request.Hwnd;
         _sink = sink;
+        _consecutiveFailures = 0;
 
         nint screen = GetDC(0);
         if (screen == 0) throw new InvalidOperationException("GetDC(screen) ล้มเหลว");
@@ -118,14 +120,17 @@ public sealed class GdiBitBltProvider : ICaptureProvider
 
                 if (captured)
                 {
+                    _consecutiveFailures = 0;
                     var view = new FrameView(_bits, _w, _h, checked(_w * 4),
                         DateTime.UtcNow.Ticks, ++_id);
                     _sink?.OnFrame(in view);
                 }
                 else
                 {
-                    Faulted?.Invoke(this, new CaptureFault(Backend, "GDI_CAPTURE_FAILED",
-                        "BitBlt และ PrintWindow ล้มเหลว; ไม่ส่งเฟรมเก่าหรือ buffer ที่ไม่สมบูรณ์", true));
+                    _consecutiveFailures++;
+                    if (_consecutiveFailures == 1 || _consecutiveFailures % 30 == 0)
+                        Faulted?.Invoke(this, new CaptureFault(Backend, "GDI_CAPTURE_FAILED",
+                            $"BitBlt และ PrintWindow ล้มเหลวต่อเนื่อง {_consecutiveFailures} ครั้ง; ไม่ส่งเฟรมเก่าหรือ buffer ที่ไม่สมบูรณ์", true));
                 }
 
                 int remaining = delay - (int)(Environment.TickCount64 - started);
