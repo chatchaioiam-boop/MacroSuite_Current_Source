@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MacroSuite.Capture.Abstractions\MacroSuite.Capture.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

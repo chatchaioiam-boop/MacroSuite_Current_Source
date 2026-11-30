@@ -1,0 +1,96 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace MacroSuite.InputTesting;
+
+public enum InputPath { SendInput, PostMessage, SendMessage }
+
+public sealed record InputProbeResult(InputPath Path, bool Delivered, double LatencyMs, string? Note);
+
+public sealed class ForegroundInputTest
+{
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    [DllImport("user32.dll")] static extern bool PostMessage(nint h, uint m, nint w, nint l);
+    [DllImport("user32.dll")] static extern nint SendMessage(nint h, uint m, nint w, nint l);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
+    [DllImport("user32.dll")] static extern bool IsWindow(nint h);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out RECT r);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(nint h, ref POINT p);
+    [DllImport("user32.dll")] static extern int GetWindowLong(nint h, int i);
+    [DllImport("user32.dll")] static extern nint OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
+
+    const uint WM_MOUSEMOVE = 0x0200;
+    const int GWL_EXSTYLE = -20;
+    const int WS_EX_TRANSPARENT = 0x20;
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+
+    public async Task<IReadOnlyList<InputProbeResult>> RunAsync(nint hwnd, CancellationToken ct)
+    {
+        var results = new List<InputProbeResult>();
+
+        if (!IsWindow(hwnd))
+        {
+            results.Add(new(InputPath.SendInput, false, 0, "HWND ไม่ถูกต้อง"));
+            return results;
+        }
+
+        GetWindowRect(hwnd, out var rc);
+        int cx = (rc.L + rc.R) / 2, cy = (rc.T + rc.B) / 2;
+        var origin = new POINT { X = 0, Y = 0 };
+        ClientToScreen(hwnd, ref origin);
+
+        var sw = Stopwatch.StartNew();
+        bool posted = PostMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
+        sw.Stop();
+        results.Add(new(InputPath.PostMessage, posted, sw.Elapsed.TotalMilliseconds,
+            posted ? null : "คิวข้อความปฏิเสธ"));
+
+        sw.Restart();
+        SendMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
+        sw.Stop();
+        results.Add(new(InputPath.SendMessage, true, sw.Elapsed.TotalMilliseconds,
+            "latency นี้คือเวลาที่เป้าประมวลผลจริง"));
+
+        bool fgOk = GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd);
+        if (!fgOk)
+        {
+            results.Add(new(InputPath.SendInput, false, 0,
+                "ตั้ง foreground ไม่ได้ (Foreground Lock) — ต้องมี input จริง 1 ครั้งก่อน"));
+        }
+        else if ((GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0)
+        {
+            results.Add(new(InputPath.SendInput, false, 0, "หน้าต่าง click-through (WS_EX_TRANSPARENT)"));
+        }
+        else
+        {
+            sw.Restart();
+            SetCursorPos(cx, cy);
+            InputBuilder.MouseMoveAbs(cx, cy);
+            InputBuilder.Flush(DeliveryMode.SendInput, hwnd);
+            sw.Stop();
+            results.Add(new(InputPath.SendInput, true, sw.Elapsed.TotalMilliseconds,
+                "ต้องวัดซ้ำด้วยการเฝ้า cursor จริงเพื่อยืนยัน"));
+            SetCursorPos(origin.X, origin.Y);
+        }
+
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        nint proc = OpenProcess(0x1000, false, pid);
+        if (proc != 0)
+        {
+            CloseHandle(proc);
+            results.Add(new(InputPath.SendInput, true, 0, "อ่าน process เป้าได้ (integrity ไม่บล็อก)"));
+        }
+        else results.Add(new(InputPath.SendInput, false, 0,
+            "OpenProcess ถูกปฏิเสธ — เป้าอาจสูงกว่า integrity, ต้องรัน elevated"));
+
+        await Task.Yield();
+        return results;
+    }
+
+    static nint MakeLParam(int lo, int hi) => (hi << 16) | (lo & 0xFFFF);
+}

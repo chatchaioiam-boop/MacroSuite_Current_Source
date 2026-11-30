@@ -1,0 +1,51 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="PanelBrush" Color="#1B1F27"/>
+  <SolidColorBrush x:Key="SunkenBrush" Color="#161A21"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#3E7BFA"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#8B93A7"/>
+
+  <Style TargetType="Button">
+    <Setter Property="Background" Value="#252B36"/>
+    <Setter Property="Foreground" Value="#E6E8EE"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="12,6"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="bd" Property="Background" Value="#31394A"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="TextBox">
+    <Setter Property="Background" Value="#252B36"/>
+    <Setter Property="Foreground" Value="#E6E8EE"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="#333B4A"/>
+    <Setter Property="Padding" Value="6,4"/>
+  </Style>
+
+  <Style TargetType="ComboBox">
+    <Setter Property="Background" Value="#252B36"/>
+    <Setter Property="Foreground" Value="#111318"/>
+  </Style>
+
+  <Style TargetType="TabItem">
+    <Setter Property="Padding" Value="14,8"/>
+    <Setter Property="Foreground" Value="#B6BDCC"/>
+  </Style>
+</ResourceDictionary>
