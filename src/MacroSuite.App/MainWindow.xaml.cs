@@ -21,7 +21,6 @@ public partial class MainWindow : Window
     SharedFrameProducer? _frameProducer;
     CancellationTokenSource? _macroCts;
     Task? _macroTask;
-    MacroWorker? _macroWorker;
     SharedFrameReader? _frameReader;
     CancellationTokenSource? _readerCts;
     Task? _readerTask;
@@ -95,7 +94,7 @@ public partial class MainWindow : Window
                     await RunInputTestAsync();
                     break;
                 case "connectFrameReader":
-                    ConnectFrameReader(ReadString(root, "name"));
+                    await ConnectFrameReaderAsync(ReadString(root, "name"));
                     break;
                 case "disconnectFrameReader":
                     await DisconnectFrameReaderAsync();
@@ -224,11 +223,11 @@ public partial class MainWindow : Window
             SendTarget = "fallback"
         };
 
-        _macroWorker = new MacroWorker(config, _macroCts.Token,
+        var worker = new MacroWorker(config, _macroCts.Token,
             message => Send("log", message),
             (state, attack, target) => Send("macroStatus", new { state, attack, target }),
             telemetry => Send("telemetry", telemetry.ToString() ?? ""));
-        _macroTask = _macroWorker.RunAsync();
+        _macroTask = worker.RunAsync();
         _ = ObserveMacroAsync(_macroTask);
         Send("status", "Macro started — capture uses MacroSuite CaptureOrchestrator");
     }
@@ -249,7 +248,6 @@ public partial class MainWindow : Window
             catch (OperationCanceledException) { }
         }
         _macroTask = null;
-        _macroWorker = null;
         _macroCts?.Dispose();
         _macroCts = null;
         Send("status", "Macro stopped");
@@ -262,15 +260,21 @@ public partial class MainWindow : Window
         Send("inputResults", results);
     }
 
-    void ConnectFrameReader(string name)
+    async Task ConnectFrameReaderAsync(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("กรุณาระบุ Shared Memory name");
-        _ = DisconnectFrameReaderAsync();
+        await DisconnectFrameReaderAsync();
         _frameReader = new SharedFrameReader(name);
         _readerCts = new CancellationTokenSource();
         var reader = _frameReader;
         var token = _readerCts.Token;
-        _readerTask = Task.Run(async () =>
+        _readerTask = Task.Run(() => ReaderLoopAsync(reader, token), token);
+        Send("status", "FrameGrab Reader connected: " + name);
+    }
+
+    async Task ReaderLoopAsync(SharedFrameReader reader, CancellationToken token)
+    {
+        try
         {
             while (!token.IsCancellationRequested)
             {
@@ -278,8 +282,9 @@ public partial class MainWindow : Window
                     Send("frameRead", new { header.ProducerSeq, header.Width, header.Height, header.Stride });
                 await Task.Delay(100, token);
             }
-        }, token);
-        Send("status", "FrameGrab Reader connected: " + name);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) { Send("error", "FrameGrab Reader: " + ex.Message); }
     }
 
     async Task DisconnectFrameReaderAsync()
@@ -305,8 +310,10 @@ public partial class MainWindow : Window
             return;
         }
         if (Web.CoreWebView2 is null) return;
-        Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data }));
+        Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data }, JsonOptions));
     }
+
+    static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     static string ReadString(JsonElement root, string name, string fallback = "")
     {
