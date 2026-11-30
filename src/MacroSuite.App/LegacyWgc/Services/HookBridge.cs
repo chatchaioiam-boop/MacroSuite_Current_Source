@@ -162,7 +162,7 @@ public sealed class HookBridge : IDisposable
                 _helperInput?.WriteLine("SHUTDOWN");
                 string response = _helperOutput is null
                     ? ""
-                    : ReadLine(_helperOutput, TimeSpan.FromSeconds(12), "graceful shutdown");
+                    : ReadLine(_helperOutput, TimeSpan.FromSeconds(25), "graceful shutdown");
                 if (response != "STOPPED")
                     throw new InvalidOperationException("helper did not confirm remote hook shutdown: " + response);
                 if (!_helper.WaitForExit(5000))
