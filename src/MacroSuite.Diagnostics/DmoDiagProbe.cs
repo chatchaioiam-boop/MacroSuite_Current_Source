@@ -12,6 +12,7 @@ public sealed class DmoDiagProbe : IDiagnosticProbe
 
     static Guid CLSID_DMOWrapperFilter = new("94297043-BD82-4DFD-B0DE-8177739C6D20");
     static Guid CLSID_FilterGraph = new("E436EBB3-524F-11CE-9F53-0020AF0BA770");
+    static readonly Guid IID_IUnknown = new("00000000-0000-0000-C000-000000000046");
 
     [DllImport("ole32.dll")] static extern int CoCreateInstance(ref Guid clsid, nint outer, uint ctx, ref Guid iid, out nint ptr);
     [DllImport("user32.dll")] static extern bool IsProcessDPIAware();
@@ -22,7 +23,7 @@ public sealed class DmoDiagProbe : IDiagnosticProbe
     {
         var f = new List<DiagFinding>();
 
-        var iid = Guid.Empty;
+        var iid = IID_IUnknown;
         var c1 = CLSID_DMOWrapperFilter;
         if (CoCreateInstance(ref c1, 0, 1, ref iid, out nint dmo) == 0)
         {
