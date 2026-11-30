@@ -1,86 +1,133 @@
-﻿#include "pch.h"
 #include "DinputHook.h"
 #include "InputOverlay.h"
+#include <Windows.h>
+#define DIRECTINPUT_VERSION 0x0800
+#include <dinput.h>
+#include <MinHook.h>
+#include <unordered_set>
+#include <atomic>
+#include <mutex>
 
-using DirectInput8Create_t = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
-using CreateDevice_t = HRESULT(STDMETHODCALLTYPE*)(IDirectInput8W*, REFGUID, LPDIRECTINPUTDEVICE8W*, LPUNKNOWN);
-using GetDeviceState_t = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8W*, DWORD, LPVOID);
+namespace {
+    using DirectInput8CreateFn = HRESULT (WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
+    using CreateDeviceFn = HRESULT (WINAPI*)(IDirectInput8W*, REFGUID, LPDIRECTINPUTDEVICE8W*, LPUNKNOWN);
+    using GetDeviceStateFn = HRESULT (WINAPI*)(IDirectInputDevice8W*, DWORD, LPVOID);
+    using ReleaseFn = ULONG (WINAPI*)(IUnknown*);
+    DirectInput8CreateFn g_originalCreate = nullptr;
+    CreateDeviceFn g_originalCreateDevice = nullptr;
+    GetDeviceStateFn g_originalGetDeviceState = nullptr;
+    ReleaseFn g_originalRelease = nullptr;
+    std::mutex g_deviceMutex;
+    std::mutex g_hookMutex;
+    std::unordered_set<IDirectInputDevice8W*> g_keyboards;
+    std::atomic_bool g_initialized{ false };
+    std::atomic_uint g_activeCallbacks{ 0 };
+    struct CallbackGuard {
+        CallbackGuard() noexcept { g_activeCallbacks.fetch_add(1, std::memory_order_acq_rel); }
+        ~CallbackGuard() { g_activeCallbacks.fetch_sub(1, std::memory_order_acq_rel); }
+    };
 
-static DirectInput8Create_t o_DirectInput8Create = nullptr;
-static CreateDevice_t o_CreateDevice = nullptr;
-static GetDeviceState_t o_GetDeviceState = nullptr;
-static bool g_isKeyboard = false;
-
-static HRESULT STDMETHODCALLTYPE Hook_GetDeviceState(IDirectInputDevice8W* self, DWORD cb, LPVOID data)
-{
-    HRESULT hr = o_GetDeviceState(self, cb, data);
-    if (FAILED(hr) || data == nullptr) return hr;
-
-    if (g_isKeyboard && cb >= 256)
-    {
-        auto* ks = static_cast<BYTE*>(data);
-        for (unsigned vk = 0; vk < 256; ++vk)
-            if (InputOverlay::IsKeyDown(vk)) ks[vk] |= 0x80;
-        return DI_OK;
+    HRESULT WINAPI HookGetDeviceState(IDirectInputDevice8W* self, DWORD size, LPVOID data) {
+        CallbackGuard callback;
+        HRESULT hr = g_originalGetDeviceState(self, size, data);
+        if (SUCCEEDED(hr) && data && size >= 256) {
+            bool keyboard = false;
+            { std::lock_guard lock(g_deviceMutex); keyboard = g_keyboards.contains(self); }
+            if (keyboard) {
+                auto* state = static_cast<BYTE*>(data);
+                for (UINT i = 0; i < 256; ++i) if (InputOverlay::IsDown(i)) state[i] |= 0x80;
+            }
+        }
+        return hr;
     }
 
-    if (!g_isKeyboard && cb >= sizeof(DIMOUSESTATE))
-    {
-        auto* ms = static_cast<DIMOUSESTATE*>(data);
-        for (unsigned i = 0; i < 4; ++i)
-            if (InputOverlay::IsMouseDown(i)) ms->rgbButtons[i] |= 0x80;
-        return DI_OK;
+    ULONG WINAPI HookRelease(IUnknown* self) {
+        CallbackGuard callback;
+        ULONG remaining = g_originalRelease(self);
+        if (remaining == 0) { std::lock_guard lock(g_deviceMutex); g_keyboards.erase(reinterpret_cast<IDirectInputDevice8W*>(self)); }
+        return remaining;
     }
-    return hr;
-}
 
-static HRESULT STDMETHODCALLTYPE Hook_CreateDevice(IDirectInput8W* self, REFGUID guid,
-    LPDIRECTINPUTDEVICE8W* outDev, LPUNKNOWN outer)
-{
-    HRESULT hr = o_CreateDevice(self, guid, outDev, outer);
-    if (FAILED(hr) || outDev == nullptr || *outDev == nullptr) return hr;
-
-    g_isKeyboard = IsEqualGUID(guid, GUID_SysKeyboard);
-
-    void** vt = *reinterpret_cast<void***>(*outDev);
-    if (MH_CreateHook(vt[9], &Hook_GetDeviceState, reinterpret_cast<LPVOID*>(&o_GetDeviceState)) == MH_OK)
-        MH_EnableHook(vt[9]);
-
-    return hr;
-}
-
-static HRESULT WINAPI Hook_DirectInput8Create(HINSTANCE hinst, DWORD ver, REFIID riid,
-    LPVOID* out, LPUNKNOWN outer)
-{
-    HRESULT hr = o_DirectInput8Create(hinst, ver, riid, out, outer);
-    if (FAILED(hr) || out == nullptr || *out == nullptr) return hr;
-
-    if (IsEqualIID(riid, IID_IDirectInput8W))
-    {
-        void** vt = *reinterpret_cast<void***>(*out);
-        if (MH_CreateHook(vt[3], &Hook_CreateDevice, reinterpret_cast<LPVOID*>(&o_CreateDevice)) == MH_OK)
-            MH_EnableHook(vt[3]);
+    HRESULT WINAPI HookCreateDevice(IDirectInput8W* self, REFGUID guid, LPDIRECTINPUTDEVICE8W* out, LPUNKNOWN outer) {
+        CallbackGuard callback;
+        HRESULT hr = g_originalCreateDevice(self, guid, out, outer);
+        if (SUCCEEDED(hr) && out && *out && IsEqualGUID(guid, GUID_SysKeyboard)) {
+            auto** table = *reinterpret_cast<void***>(*out);
+            bool stateHookReady = false;
+            {
+                std::lock_guard hookLock(g_hookMutex);
+                if (!g_originalGetDeviceState && MH_CreateHook(table[9], reinterpret_cast<void*>(&HookGetDeviceState), reinterpret_cast<void**>(&g_originalGetDeviceState)) == MH_OK) {
+                    if (MH_EnableHook(table[9]) != MH_OK) { MH_RemoveHook(table[9]); g_originalGetDeviceState = nullptr; }
+                }
+                if (!g_originalRelease && MH_CreateHook(table[2], reinterpret_cast<void*>(&HookRelease), reinterpret_cast<void**>(&g_originalRelease)) == MH_OK) {
+                    if (MH_EnableHook(table[2]) != MH_OK) { MH_RemoveHook(table[2]); g_originalRelease = nullptr; }
+                }
+                stateHookReady = g_originalGetDeviceState != nullptr;
+            }
+            if (stateHookReady) { std::lock_guard deviceLock(g_deviceMutex); g_keyboards.insert(*out); }
+        }
+        return hr;
     }
-    return hr;
+
+    HRESULT WINAPI HookDirectInput8Create(HINSTANCE instance, DWORD version, REFIID iid, LPVOID* out, LPUNKNOWN outer) {
+        CallbackGuard callback;
+        HRESULT hr = g_originalCreate(instance, version, iid, out, outer);
+        if (SUCCEEDED(hr) && out && *out) {
+            auto* di = static_cast<IDirectInput8W*>(*out);
+            auto** table = *reinterpret_cast<void***>(di);
+            std::lock_guard hookLock(g_hookMutex);
+            if (!g_originalCreateDevice && MH_CreateHook(table[3], reinterpret_cast<void*>(&HookCreateDevice), reinterpret_cast<void**>(&g_originalCreateDevice)) == MH_OK) {
+                if (MH_EnableHook(table[3]) != MH_OK) { MH_RemoveHook(table[3]); g_originalCreateDevice = nullptr; }
+            }
+        }
+        return hr;
+    }
 }
 
-void DinputHook::Install()
-{
-    HMODULE h = GetModuleHandleW(L"dinput8.dll");
-    if (h == nullptr) h = LoadLibraryW(L"dinput8.dll");
-    if (h == nullptr) return;
-
-    auto fn = GetProcAddress(h, "DirectInput8Create");
-    if (fn == nullptr) return;
-
-    if (MH_CreateHook(fn, &Hook_DirectInput8Create, reinterpret_cast<LPVOID*>(&o_DirectInput8Create)) == MH_OK)
-        MH_EnableHook(fn);
-}
-
-void DinputHook::Remove()
-{
-    HMODULE h = GetModuleHandleW(L"dinput8.dll");
-    if (h == nullptr) return;
-    auto fn = GetProcAddress(h, "DirectInput8Create");
-    if (fn != nullptr) MH_DisableHook(fn);
+namespace DinputHook {
+    bool Install() noexcept {
+        if (g_initialized.exchange(true)) return true;
+        std::lock_guard hookLock(g_hookMutex);
+        const auto initStatus = MH_Initialize();
+        if (initStatus != MH_OK && initStatus != MH_ERROR_ALREADY_INITIALIZED) { g_initialized = false; return false; }
+        HMODULE module = GetModuleHandleW(L"dinput8.dll");
+        if (!module) module = LoadLibraryW(L"dinput8.dll");
+        if (!module) { MH_Uninitialize(); g_initialized = false; return false; }
+        auto target = reinterpret_cast<void*>(GetProcAddress(module, "DirectInput8Create"));
+        if (!target || MH_CreateHook(target, reinterpret_cast<void*>(&HookDirectInput8Create), reinterpret_cast<void**>(&g_originalCreate)) != MH_OK) {
+            MH_Uninitialize();
+            g_originalCreate = nullptr;
+            g_initialized = false;
+            return false;
+        }
+        if (MH_EnableHook(target) != MH_OK) {
+            MH_RemoveHook(target);
+            MH_Uninitialize();
+            g_originalCreate = nullptr;
+            g_initialized = false;
+            return false;
+        }
+        return true;
+    }
+    bool Remove() noexcept {
+        if (!g_initialized.load(std::memory_order_acquire)) return true;
+        {
+            std::lock_guard hookLock(g_hookMutex);
+            const auto disableStatus = MH_DisableHook(MH_ALL_HOOKS);
+            if (disableStatus != MH_OK && disableStatus != MH_ERROR_DISABLED) return false;
+        }
+        Sleep(50); // allow threads resumed by MinHook to enter/leave any already-dispatched detour
+        // Never unload code while a game thread is still executing one of our detours.
+        for (int i = 0; i < 200 && g_activeCallbacks.load(std::memory_order_acquire) != 0; ++i) Sleep(10);
+        if (g_activeCallbacks.load(std::memory_order_acquire) != 0) return false;
+        {
+            std::lock_guard hookLock(g_hookMutex);
+            if (MH_Uninitialize() != MH_OK) return false;
+        }
+        g_initialized.store(false, std::memory_order_release);
+        std::lock_guard lock(g_deviceMutex);
+        g_keyboards.clear();
+        g_originalCreate = nullptr; g_originalCreateDevice = nullptr; g_originalGetDeviceState = nullptr; g_originalRelease = nullptr;
+        return true;
+    }
 }

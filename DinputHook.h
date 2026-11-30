@@ -1,7 +1,5 @@
-﻿#pragma once
-
-namespace DinputHook
-{
-    void Install();
-    void Remove();
+#pragma once
+namespace DinputHook {
+    bool Install() noexcept;
+    bool Remove() noexcept;
 }
