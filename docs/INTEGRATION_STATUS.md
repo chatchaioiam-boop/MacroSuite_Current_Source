@@ -2,72 +2,61 @@
 
 Branch: `integration/7-systems-unification`
 
-This is a source-review status, not a build or runtime test report.
+This document distinguishes source integration, CI evidence, and desktop/runtime verification. A successful compile is not evidence that the game accepted capture or input.
 
-## Changes committed on this branch
+## Current architecture
 
-- Restored the intended `src/MacroSuite.*` directory structure in the Git branch by adding project/source files at their solution-referenced paths. Root-level imported copies are retained for now; no files have been deleted.
-- Added a Windows GitHub Actions workflow to build the WPF app and managed project references with native HookDll build skipped, then run the Shared Frame Ring protocol harness. Latest run passed.
-- Added `tests/MacroSuite.FrameGrab.ProtocolTests` to check the 64-byte header offsets, empty initial state, exact payload length, rotating slot selection, duplicate-sequence suppression, and invalid-stride rejection.
-- Added a WebView2-based WPF MainWindow controller for window selection, DmoDiag/DwmCap, capture start/stop, MacroWorker start/stop, explicit ForegroundInputTest, and Shared Memory producer/reader controls. Hook readiness is shown as blocked rather than pretending it is installed.
-- Added `MacroSuiteCaptureProviderAdapter`: MacroWorker now receives BGR Mats from the unified push-based CaptureOrchestrator, while retaining its existing state machine and pull-based provider interface.
+1. **BackgroundCapture** — Main WPF owns `CaptureOrchestrator`. Windows Graphics Capture is attempted first; GDI BitBlt/PrintWindow is a conditional fallback only when it actually returns a valid frame.
+2. **Capture diagnostics** — DmoDiag and DwmCap are preflight inputs. A valid first frame is the runtime capture gate; preflight alone is not reported as capture verification.
+3. **FrameGrab** — SharedFrameRing protocol v2 uses an explicit 64-byte header, active slot, per-slot capacity, exact payload bounds and a named mutex. Reader follows the producer's active slot and suppresses duplicate sequences.
+4. **Input testing** — ForegroundInputTest remains a deliberate, user-confirmed action. It is not silently run during startup.
+5. **Macro Controller** — Main WPF remains the central controller. MacroWorker keeps its existing state machine and receives frames through MacroSuiteCaptureProviderAdapter.
+6. **Injector / Hook** — DMO is x86, so the x64 WPF process does not inject an x86 DLL itself. It launches the separate x86 MacroSuite.DmoHook.Helper process. The helper checks target architecture, loads DmoHookPipe.dll, calls the exported lifecycle functions and owns the target-side named-pipe connection.
+7. **Input delivery** — Macro Controller exposes Window Message (default), PostMessage (experimental), and DirectInput Hook. The DirectInput Hook sends VK plus DirectInput scan-code/extended-key data; the native overlay keeps VK and DIK state separately.
 
-- Added `docs/INTEGRATION_7_SYSTEMS.md` describing the target architecture and staged integration.
-- Added `docs/SHARED_FRAME_RING_PROTOCOL_V2.md` and changed `SharedFrameRing.cs` to protocol v2:
-  - explicit 64-byte header with non-overlapping fields;
-  - producer-selected active slot;
-  - named-mutex synchronization;
-  - checked dimensions and exact payload copy length;
-  - reader validates protocol version, explicit SlotCapacity, and mapping capacity;
-  - reader can consume the latest published frame after connecting.
-- Corrected DwmCap:
-  - GetWindowDisplayAffinity is declared as BOOL;
-  - x64 GetWindowLongPtr is used for extended styles;
-  - DWM composition HRESULT is checked;
-  - invalid HWND and cancellation are handled.
-- Changed diagnostics verdict semantics:
-  - `PreflightPassed` means no preflight blocker/warning;
-  - it does not claim capture has been verified;
-  - runtime verification is performed separately by waiting for a valid first frame.
-- Hardened CaptureOrchestrator:
-  - serializes Start/Stop/recovery;
-  - waits up to four seconds for the first valid frame;
-  - attempts GDI if WGC cannot start or cannot produce a valid first frame;
-  - limits WGC-to-GDI recovery to one transition per run.
-- Hardened WGC callback:
-  - synchronizes callback with stop/dispose;
-  - reports callback exceptions as capture faults;
-  - no longer advertises ZeroCopy because the provider maps a staging texture.
-- Hardened GDI provider:
-  - validates HWND and dimensions;
-  - checks DC/DIB setup;
-  - emits no frame when both BitBlt and PrintWindow fail;
-  - reports loop failures instead of silently terminating;
-  - rate-limits repeated capture-failure notifications.
-- Hardened NativeInjector:
-  - validates HWND/PID and DLL path;
-  - uses IsWow64Process2, enforces the current x64 HookDll architecture, and rejects mismatched targets;
-  - requests narrower process rights;
-  - checks remote write length and wait/thread results;
-  - does not free the remote path buffer if the remote LoadLibrary thread times out;
-  - explicitly does not claim that MsHook_Install or the named pipe is connected.
+## Hook protocol and lifecycle
 
-## Blocking integration work still open
+- x86 DLL: root project `DmoHookPipe.vcxproj`, output name `DmoHookPipe.dll`, MinHook x86 static dependency.
+- Stable exports are declared in `DmoHookPipe.def`: `DmoHookInitialize` and `DmoHookShutdown`.
+- Helper: `src/MacroSuite.DmoHook.Helper`, published self-contained for `win-x86`.
+- Controller bridge: `src/MacroSuite.App/LegacyWgc/Services/HookBridge.cs` starts the helper and communicates over redirected stdin/stdout.
+- Target pipe: `DmoMacroHook.v1.{pid}`; handshake is `HELLO 1 {pid}`; key commands are `KD vk scan extended` and `KU vk scan extended`.
+- The helper keeps remote path memory allocated if remote LoadLibrary times out and deliberately avoids unloading the DLL while a remote lifecycle call may still be executing.
+- DirectInput uses scan-code indices, not VK indices. The native overlay now tracks both independently.
+- The x86 Hook is opt-in. Window Message remains the default until real DMO input tests pass.
+- The legacy x64 HookDll / MsHook_Install path is not the DMO x86 path and is not reported as active.
 
-1. **Repository layout:** the current tree has project files and source files at repository root, while `MacroSuite.sln` points to `src/MacroSuite.*` paths and project references point to sibling project directories. This layout must be normalized before a trustworthy solution build.
-2. **Main WPF shell:** a WebView2 MainWindow code-behind and inline dashboard are now present. The dashboard wires window selection, diagnostics, capture, MacroWorker, input testing and FrameGrab. It compiles in CI but has not yet been launched on a desktop to verify WebView2 runtime behavior.
-3. **MacroWorker integration:** a pull adapter now copies BGRA FrameView data from CaptureOrchestrator into BGR OpenCvSharp Mats and is the default MacroWorker provider. The adapter and WPF controller compile in CI; actual DMO/template runtime behavior still requires a local test.
-4. **Hook installation:** NativeInjector currently loads a DLL only. It does not call the exported `MsHook_Install(pipeName)`; HookClient will not receive a pipe connection merely because LoadLibrary succeeded.
-5. **DMO architecture:** the confirmed DMO target is x86, while the current HookDll project is x64-only. The corrected injector deliberately rejects mismatched architectures. An x86 HookDll plus an x86 helper/controller boundary is required before DMO hook integration can be enabled.
-6. **Native hook lifecycle:** do not unload HookDll until `MsHook_Uninstall` has completed. DllMain must not perform complex trampoline teardown under Loader Lock.
-7. **Verification:** Windows CI successfully compiled all managed projects with 0 warnings and 0 errors. The first FrameGrab protocol test run exposed a second-slot read mismatch; protocol v2 now stores SlotCapacity explicitly rather than deriving it from the view capacity. The rerun passed. No WGC runtime test, DMO runtime test, or hook integration test has been run against this branch.
+## Source changes already committed
 
-## Next implementation order
+- Restored the intended `src/MacroSuite.*` source/project structure while retaining root-level imported copies; no source cleanup or destructive rename was performed.
+- Added the WPF WebView2 controller and wired window selection, DmoDiag/DwmCap, capture lifecycle, MacroWorker, FrameGrab reader/producer, explicit InputTesting, and Hook readiness.
+- Added MacroSuiteCaptureProviderAdapter to bridge push-based CaptureOrchestrator frames to MacroWorker's pull-based OpenCvSharp Mat interface.
+- Hardened CaptureOrchestrator lifecycle, first-frame validation, WGC-to-GDI fallback, WGC callback synchronization, and GDI stale-frame rejection.
+- Hardened DwmCap and diagnostic verdict semantics.
+- Corrected SharedFrameRing protocol v2 and added protocol tests.
+- Added the x86 helper, x86 Hook project configuration, export definition, vcpkg MinHook setup, helper lifecycle handling, and Macro Controller provider selection.
+- Added CI jobs for managed build/tests, x86 native Hook build, and integrated package assembly. The integrated package is intended to place both Hook artifacts under `hooks/`.
 
-1. Normalize source/project layout and restore a reproducible Windows build.
-2. Restore a functioning Main WPF shell and central module lifecycle.
-3. Add a pull adapter from CaptureOrchestrator frames to the legacy MacroWorker without changing its state machine.
-4. Complete HookClient export invocation for same-bitness targets; then build/test the x86 hook/helper path for DMO.
-5. Add automated tests for SharedFrame protocol v2 and lifecycle/fallback behavior.
-6. Run Windows build and real DMO regression tests.
-7. Only then remove duplicate or obsolete source files.
+## CI evidence and current state
+
+- Earlier Windows managed build at commit `a1fe165`: Release x64 WPF and managed references compiled with 0 warnings / 0 errors; FrameGrab protocol tests passed.
+- The x86 helper subsequently compiled and published successfully in CI. Its first smoke-test step failed because the PowerShell step propagated the helper's expected usage exit code; the workflow was corrected to explicitly exit successfully after asserting that code.
+- The first x86 native build reached compilation but failed to locate `MinHook.h`. The workflow now explicitly validates and exposes the vcpkg x86 include/library paths to MSBuild. This correction still requires a passing CI run.
+- Latest branch changes include HookBridge, MacroWorker, WPF UI, helper lifecycle, VK/DIK mapping and packaging. Their final CI status is pending.
+- No local desktop run, actual DMO injection, DirectInput key acceptance, WGC runtime capture, GDI fallback runtime capture, or end-to-end MacroWorker/template regression has been verified.
+
+## Remaining acceptance gates
+
+1. **CI** — Latest commit must pass all three jobs: managed build + FrameGrab tests, Win32 Hook DLL build, and integrated package assembly. Confirm exports with `dumpbin /exports DmoHookPipe.dll`.
+2. **Package** — Verify the WPF output contains `hooks/MacroSuite.DmoHook.Helper.exe` and `hooks/DmoHookPipe.dll`; confirm the helper is x86 and the DLL is PE machine I386.
+3. **Desktop smoke test** — Launch Main WPF, enumerate/select DMO, run DmoDiag/DwmCap, capture first WGC frame, exercise GDI fallback only where supported, and verify clean start/stop.
+4. **Hook runtime** — With DMO x86 running, select DirectInput Hook and verify helper launch, architecture check, remote load, exported initialization, named-pipe handshake, key down/up and clean shutdown. The current DirectInput8Create hook may not attach to a device created before injection; test this explicitly. RawInputHook source is not currently installed by DmoHookInitialize.
+5. **Macro regression** — Run the actual Search/HP100/HP0 templates, verify TAB/attack sequences, repeat interval, cancellation and emergency stop. Confirm no duplicate capture session.
+6. **FrameGrab interoperability** — Verify a real compatible Shared Memory Producer and Reader exchange frames across processes.
+7. **Cleanup** — Keep root-level legacy copies and backups until all runtime gates pass. Do not merge the Draft PR or remove old sources before acceptance.
+
+## Current PR
+
+Draft PR #1: https://github.com/chatchaioiam-boop/MacroSuite_Current_Source/pull/1
+
+Do not merge until the CI and desktop/runtime acceptance gates above pass.
