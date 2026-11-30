@@ -1,3 +1,4 @@
+using System.IO;
 using MacroSuite.Capture.Abstractions;
 using MacroSuite.Capture.Gdi;
 using MacroSuite.Capture.Windows;
