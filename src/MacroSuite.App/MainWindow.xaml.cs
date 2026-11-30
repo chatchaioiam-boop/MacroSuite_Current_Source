@@ -162,6 +162,7 @@ public partial class MainWindow : Window
         {
             verdict = report.Verdict.ToString(),
             wgcCandidate = report.WgcAllowed,
+            gdiCandidate = report.GdiAllowed,
             findings = report.Findings
         });
     }
