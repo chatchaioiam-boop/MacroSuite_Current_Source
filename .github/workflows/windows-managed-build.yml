@@ -16,18 +16,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Publish x86 DMO Hook helper
-        run: dotnet publish src/MacroSuite.DmoHook.Helper/MacroSuite.DmoHook.Helper.csproj --configuration Release --runtime win-x86 --self-contained true -o artifacts/dmo-hook-helper
-      - name: Smoke test x86 helper startup
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE\artifacts\dmo-hook-helper\MacroSuite.DmoHook.Helper.exe"
-          if ($LASTEXITCODE -ne 11) { throw "Unexpected helper startup exit code: $LASTEXITCODE" }
       - name: Restore MacroSuite WPF application and managed modules
         run: dotnet restore src/MacroSuite.App/MacroSuite.App.csproj -p:Platform=x64
-      - name: Build managed application and referenced modules
+      - name: Build managed application, modules and x86 helper
         run: dotnet build src/MacroSuite.App/MacroSuite.App.csproj --no-restore --configuration Release -p:Platform=x64 -p:SkipHookBuild=true
-
+      - name: Smoke test published x86 helper startup
+        shell: pwsh
+        run: |
+          $helper = Get-ChildItem "src/MacroSuite.App/bin/x64/Release" -Filter "MacroSuite.DmoHook.Helper.exe" -Recurse | Select-Object -First 1
+          if (!$helper) { throw "Published x86 helper was not found in the WPF build output" }
+          & $helper.FullName
+          if ($LASTEXITCODE -ne 11) { throw "Unexpected helper startup exit code: $LASTEXITCODE" }
       - name: Run Shared Frame Ring protocol tests
         run: dotnet run --project tests/MacroSuite.FrameGrab.ProtocolTests/MacroSuite.FrameGrab.ProtocolTests.csproj --configuration Release -p:Platform=x64
 
@@ -44,4 +43,40 @@ jobs:
           }
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet x86-windows-static --x-manifest-root="$env:GITHUB_WORKSPACE"
       - name: Build DMO Hook DLL for Win32
-        run: msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 /v:minimal
+        run: msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" /v:minimal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmo-hook-x86
+          path: Win32/Release/DmoHookPipe.dll
+          if-no-files-found: error
+
+  package-integrated-app:
+    runs-on: windows-latest
+    needs:
+      - build-managed
+      - build-dmo-x86-hook
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmo-hook-x86
+          path: src/MacroSuite.App/hooks
+      - name: Publish integrated MacroSuite package
+        run: dotnet publish src/MacroSuite.App/MacroSuite.App.csproj --configuration Release -p:Platform=x64 -p:SkipHookBuild=true -o artifacts/MacroSuite
+      - name: Verify x86 Hook package contents
+        shell: pwsh
+        run: |
+          $helper = "artifacts/MacroSuite/hooks/MacroSuite.DmoHook.Helper.exe"
+          $dll = "artifacts/MacroSuite/hooks/DmoHookPipe.dll"
+          if (!(Test-Path $helper)) { throw "x86 helper missing from package" }
+          if (!(Test-Path $dll)) { throw "x86 DMO Hook DLL missing from package" }
+          & $helper
+          if ($LASTEXITCODE -ne 11) { throw "Packaged helper startup returned $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacroSuite-integrated-x64
+          path: artifacts/MacroSuite
+          if-no-files-found: error
