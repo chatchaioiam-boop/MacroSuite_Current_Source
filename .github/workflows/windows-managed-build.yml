@@ -27,6 +27,7 @@ jobs:
           if (!$helper) { throw "Published x86 helper was not found in the WPF build output" }
           & $helper.FullName
           if ($LASTEXITCODE -ne 11) { throw "Unexpected helper startup exit code: $LASTEXITCODE" }
+          exit 0
       - name: Run Shared Frame Ring protocol tests
         run: dotnet run --project tests/MacroSuite.FrameGrab.ProtocolTests/MacroSuite.FrameGrab.ProtocolTests.csproj --configuration Release -p:Platform=x64
 
