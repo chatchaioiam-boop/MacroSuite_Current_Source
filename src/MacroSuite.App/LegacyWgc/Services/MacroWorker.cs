@@ -31,7 +31,7 @@ public sealed class MacroWorker
     public MacroWorker(AppConfig cfg,CancellationToken token,Action<string> log,Action<string,int,int> status,Action<VisionTelemetry>? telemetry=null,IWindowCaptureProvider? captureProvider=null,IInputProvider? inputProvider=null)
     {
         _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;
-        _ownsCaptureProvider = captureProvider is null;
+        _ownsCaptureProvider = captureProvider is null || captureProvider is MacroSuiteCaptureProviderAdapter;
         _ownsInputProvider = inputProvider is null;
         _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter(_log);
         string inputId = string.IsNullOrWhiteSpace(cfg.InputProvider) ||
