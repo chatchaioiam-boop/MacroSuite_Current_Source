@@ -120,7 +120,7 @@ namespace DinputHook {
         {
             std::lock_guard hookLock(g_hookMutex);
             const auto initStatus = MH_Initialize();
-            if (initStatus != MH_OK && initStatus != MH_ERROR_ALREADY_INITIALIZED) {
+            if (initStatus != MH_OK) {
                 g_initialized = false;
                 return false;
             }
