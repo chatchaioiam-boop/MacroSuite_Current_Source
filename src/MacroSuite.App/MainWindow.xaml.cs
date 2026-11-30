@@ -270,10 +270,12 @@ public partial class MainWindow : Window
             InputProvider = inputProvider
         };
 
+        var captureAdapter = new MacroSuiteCaptureProviderAdapter(_capture, message => Send("log", message));
         var worker = new MacroWorker(config, _macroCts.Token,
             message => Send("log", message),
             (state, attack, target) => Send("macroStatus", new { state, attack, target }),
-            telemetry => Send("telemetry", telemetry.ToString() ?? ""));
+            telemetry => Send("telemetry", telemetry.ToString() ?? ""),
+            captureProvider: captureAdapter);
         _macroTask = worker.RunAsync();
         _ = ObserveMacroAsync(_macroTask);
         Send("status", "Macro started — capture uses MacroSuite CaptureOrchestrator");
