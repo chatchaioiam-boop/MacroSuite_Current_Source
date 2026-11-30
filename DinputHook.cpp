@@ -109,7 +109,10 @@ namespace {
 
 namespace DinputHook {
     bool Install() noexcept {
-        if (g_initialized.exchange(true)) return true;
+        if (g_initialized.load(std::memory_order_acquire))
+            return !g_shuttingDown.load(std::memory_order_acquire);
+        if (g_initialized.exchange(true, std::memory_order_acq_rel))
+            return !g_shuttingDown.load(std::memory_order_acquire);
         g_shuttingDown.store(false, std::memory_order_release);
 
         HMODULE module = GetModuleHandleW(L"dinput8.dll");
