@@ -168,6 +168,10 @@ public partial class MainWindow : Window
     async Task StartCaptureAsync(JsonElement root)
     {
         var window = RequireSelected();
+        if (_capture.ActiveBackend is not null)
+            throw new InvalidOperationException("หยุด Capture test ก่อนเริ่ม Macro เพื่อไม่ให้เปิด capture ซ้ำ");
+        if (_macroTask is { IsCompleted: false })
+            throw new InvalidOperationException("หยุด Macro ก่อนเริ่ม Capture test เพื่อไม่ให้เปิด capture ซ้ำ");
         await StopCaptureAsync();
 
         int fps = ReadInt(root, "fps", 30);
