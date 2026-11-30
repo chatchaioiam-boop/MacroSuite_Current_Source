@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+.vs/
+**/*.user
+**/*.suo
+**/*.pdb
+**/*.iobj
+**/*.ipdb
+**/*.tlog/
+src/MacroSuite.HookDll/x64/
