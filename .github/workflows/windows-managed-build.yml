@@ -44,7 +44,25 @@ jobs:
           }
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet x86-windows-static --x-manifest-root="$env:GITHUB_WORKSPACE"
       - name: Build DMO Hook DLL for Win32
-        run: msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" /v:minimal
+        shell: pwsh
+        run: |
+          $include = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x86-windows-static\include"
+          $lib = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x86-windows-static\lib"
+          if (!(Test-Path (Join-Path $include "MinHook.h"))) { throw "MinHook.h missing: $include" }
+          if (!(Test-Path (Join-Path $lib "minhook.x32.lib"))) { throw "MinHook x86 library missing: $lib" }
+          $env:INCLUDE = "$include;$env:INCLUDE"
+          $env:LIB = "$lib;$env:LIB"
+          msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" /v:minimal
+      - name: Verify x86 Hook architecture and exports
+        shell: pwsh
+        run: |
+          $dll = "Win32/Release/DmoHookPipe.dll"
+          if (!(Test-Path $dll)) { throw "x86 DMO Hook DLL not produced" }
+          $headers = & dumpbin /nologo /headers $dll
+          if (($headers -join "`n") -notmatch "14C machine \(x86\)") { throw "DmoHookPipe.dll is not PE I386" }
+          $exports = & dumpbin /nologo /exports $dll
+          $text = $exports -join "`n"
+          if ($text -notmatch "DmoHookInitialize" -or $text -notmatch "DmoHookShutdown") { throw "Required undecorated exports are missing" }
       - uses: actions/upload-artifact@v4
         with:
           name: dmo-hook-x86
