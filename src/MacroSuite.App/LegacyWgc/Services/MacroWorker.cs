@@ -56,12 +56,8 @@ public sealed class MacroWorker
         {
             if (_ownsCaptureProvider && _captureProvider is IDisposable disposable)
                 disposable.Dispose();
-            if (_inputProvider is IDisposable inputDisposable && inputProviderOwned)
-                inputDisposable.Dispose();
         }
     }
-
-    private readonly bool inputProviderOwned = false;
 
     private void RunCore()
     {
