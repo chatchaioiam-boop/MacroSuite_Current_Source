@@ -41,7 +41,7 @@ This document distinguishes source integration, CI evidence, and desktop/runtime
 
 ## CI evidence and current state
 
-Latest complete Windows workflow: [run 46364068493](https://github.com/chatchaioiam-boop/MacroSuite_Current_Source/actions/runs/46364068493), commit `c0a58dea87aa187dc047a3afcaaf8a009632f2dd`.
+Latest complete Windows workflow: [run 46393339403](https://github.com/chatchaioiam-boop/MacroSuite_Current_Source/actions/runs/46393339403), commit `3f936db97f6ae75da15f0cd9c0f6cece25196448`.
 
 All three jobs passed:
 - **Managed build:** Release x64 WPF and managed modules compiled; x86 helper published; helper startup/architecture smoke test passed.
@@ -49,11 +49,24 @@ All three jobs passed:
 - **Native Hook:** Win32 DmoHookPipe built successfully using the vcpkg MinHook dependency; PE machine verified as I386 and required lifecycle exports verified.
 - **Integrated package:** WPF publish succeeded; package verification found `hooks/MacroSuite.DmoHook.Helper.exe` and `hooks/DmoHookPipe.dll`; artifact uploaded.
 
-Artifact: `MacroSuite-integrated-x64` (GitHub Actions artifact ID `15351681327`, approximately 100 MB, expires 2027-02-28). The ZIP was downloaded and checked locally in the working environment: archive integrity passed; `MacroSuite.exe` is PE AMD64; helper and Hook DLL are PE I386.
+Artifacts: `MacroSuite-integrated-x64` (ID `15364043494`, 100,344,505 bytes, SHA-256 `0d7f1dfb41947268d58f0ac40bed3a1b9239ad6750310d04aa5b3f4fef685098`) and `dmo-hook-x86` (ID `15365012583`, 113,770 bytes, SHA-256 `944702faa20f2704834734568ae636a7683fd69fdad1178c29095773a88da75c`). Both expire 2027-02-28. The workflow verified the helper and DLL are present in the integrated package and that the x86 helper starts with its expected no-arguments usage exit code.
 
 The helper lifecycle exports accept one `LPVOID` parameter so they match the `CreateRemoteThread` calling convention on x86. The helper validates the Hook DLL's PE machine before injection and confirms the loaded module through the target's module snapshot.
 
 No desktop/runtime acceptance has yet been established for WebView2 startup, WGC/GDI capture against DMO, actual DMO injection, DirectInput key delivery, MacroWorker templates/state transitions, or external Shared Memory Producer interoperability. CI proves compilation and package composition, not successful operation inside the live game.
+
+## Latest consolidation refinements — 2026-11-30
+
+- WebView2 Live Preview now uses one shared `PreviewSink`: capture callbacks only copy a bounded latest frame; resize/JPEG work runs on a worker, and preview publication awaits the WPF dispatcher so UI messages cannot build an unbounded backlog. The sink is asynchronously stopped after the capture provider.
+- WGC `GraphicsCaptureItem` creation now reuses the WinRT projected interop pattern and item IID already present in the legacy WGC provider, replacing the manual `RoGetActivationFactory` path that previously returned `0x80070057` on the user's DMO test.
+- GDI BitBlt normalizes the DIB's unused fourth byte to opaque alpha, so both capture providers satisfy the shared BGRA32 frame contract.
+- DmoDiag now requests `IID_IUnknown` for COM activation checks instead of `Guid.Empty`.
+- `DiagReport.GdiAllowed` is independent of D3D/WGC blockers. CaptureOrchestrator only offers GDI when DwmCap does not report no-window, cloaked, minimized, or display-affinity restrictions; WGC remains primary when eligible.
+- MacroWorker's adapter now reuses the Main WPF `CaptureOrchestrator` instance. It wraps borrowed frame memory with OpenCvSharp `Mat.FromPixelData` and converts synchronously to an owned BGR Mat, avoiding redundant intermediate frame copies.
+- The active WPF build no longer builds/copies the unused x64 HookDll or the legacy x64 NativeInjector/HookClient assembly. Their source remains in the repository; DMO's active path is the x86 Helper plus `DmoHookPipe.dll`.
+- Latest CI run `46393339403` passed managed build + FrameGrab protocol tests, x86 Hook build/export verification, and integrated package publish/content verification.
+
+These are source/CI results only. The revised WGC interop, conditional GDI fallback, Preview delivery, shared Macro capture lifecycle, actual DMO injection/key delivery, and external Shared Memory Producer still require desktop/runtime verification.
 
 ## Remaining acceptance gates
 
