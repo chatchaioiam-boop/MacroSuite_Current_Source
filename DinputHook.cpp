@@ -21,6 +21,7 @@ namespace {
     std::mutex g_hookMutex;
     std::unordered_set<IDirectInputDevice8W*> g_keyboards;
     std::atomic_bool g_initialized{ false };
+    std::atomic_bool g_shuttingDown{ false };
     std::atomic_uint g_activeCallbacks{ 0 };
     struct CallbackGuard {
         CallbackGuard() noexcept { g_activeCallbacks.fetch_add(1, std::memory_order_acq_rel); }
@@ -51,11 +52,13 @@ namespace {
     HRESULT WINAPI HookCreateDevice(IDirectInput8W* self, REFGUID guid, LPDIRECTINPUTDEVICE8W* out, LPUNKNOWN outer) {
         CallbackGuard callback;
         HRESULT hr = g_originalCreateDevice(self, guid, out, outer);
-        if (SUCCEEDED(hr) && out && *out && IsEqualGUID(guid, GUID_SysKeyboard)) {
+        if (SUCCEEDED(hr) && out && *out && IsEqualGUID(guid, GUID_SysKeyboard) &&
+            !g_shuttingDown.load(std::memory_order_acquire)) {
             auto** table = *reinterpret_cast<void***>(*out);
             bool stateHookReady = false;
             {
                 std::lock_guard hookLock(g_hookMutex);
+                if (g_shuttingDown.load(std::memory_order_acquire)) return hr;
                 if (!g_originalGetDeviceState && MH_CreateHook(table[9], reinterpret_cast<void*>(&HookGetDeviceState), reinterpret_cast<void**>(&g_originalGetDeviceState)) == MH_OK) {
                     if (MH_EnableHook(table[9]) != MH_OK) { MH_RemoveHook(table[9]); g_originalGetDeviceState = nullptr; }
                 }
@@ -72,10 +75,12 @@ namespace {
     HRESULT WINAPI HookDirectInput8Create(HINSTANCE instance, DWORD version, REFIID iid, LPVOID* out, LPUNKNOWN outer) {
         CallbackGuard callback;
         HRESULT hr = g_originalCreate(instance, version, iid, out, outer);
-        if (SUCCEEDED(hr) && out && *out) {
+        if (SUCCEEDED(hr) && out && *out &&
+            !g_shuttingDown.load(std::memory_order_acquire)) {
             auto* di = static_cast<IDirectInput8W*>(*out);
             auto** table = *reinterpret_cast<void***>(di);
             std::lock_guard hookLock(g_hookMutex);
+            if (g_shuttingDown.load(std::memory_order_acquire)) return hr;
             if (!g_originalCreateDevice && MH_CreateHook(table[3], reinterpret_cast<void*>(&HookCreateDevice), reinterpret_cast<void**>(&g_originalCreateDevice)) == MH_OK) {
                 if (MH_EnableHook(table[3]) != MH_OK) { MH_RemoveHook(table[3]); g_originalCreateDevice = nullptr; }
             }
@@ -87,6 +92,7 @@ namespace {
 namespace DinputHook {
     bool Install() noexcept {
         if (g_initialized.exchange(true)) return true;
+        g_shuttingDown.store(false, std::memory_order_release);
         std::lock_guard hookLock(g_hookMutex);
         const auto initStatus = MH_Initialize();
         if (initStatus != MH_OK && initStatus != MH_ERROR_ALREADY_INITIALIZED) { g_initialized = false; return false; }
@@ -111,6 +117,7 @@ namespace DinputHook {
     }
     bool Remove() noexcept {
         if (!g_initialized.load(std::memory_order_acquire)) return true;
+        g_shuttingDown.store(true, std::memory_order_release);
         {
             std::lock_guard hookLock(g_hookMutex);
             const auto disableStatus = MH_DisableHook(MH_ALL_HOOKS);
