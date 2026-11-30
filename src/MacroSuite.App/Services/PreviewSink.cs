@@ -12,7 +12,7 @@ namespace MacroSuite.App.Services;
 /// Bounded latest-frame preview sink. Capture callbacks only validate and copy
 /// the borrowed frame; resize/JPEG encoding and WebView2 publication run off-thread.
 /// </summary>
-public sealed class PreviewSink : ICaptureSink, IDisposable
+public sealed class PreviewSink : ICaptureSink, IAsyncDisposable
 {
     const int MaxFrameBytes = 256 * 1024 * 1024;
     const int MaxPreviewWidth = 960;
@@ -22,7 +22,7 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
         byte[] Pixels, int Width, int Height, int Stride,
         double CaptureFps, ulong FrameId, long TotalFrames, string Timestamp);
 
-    readonly Action<object> _publish;
+    readonly Func<object, Task> _publish;
     readonly Action<string> _error;
     readonly Func<string> _backend;
     readonly AutoResetEvent _signal = new(false);
@@ -36,7 +36,7 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
     double _captureFps;
     int _disposed;
 
-    public PreviewSink(Action<object> publish, Action<string> error, Func<string> backend)
+    public PreviewSink(Func<object, Task> publish, Action<string> error, Func<string> backend)
     {
         _publish = publish ?? throw new ArgumentNullException(nameof(publish));
         _error = error ?? throw new ArgumentNullException(nameof(error));
@@ -133,7 +133,7 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
                     using var stream = new MemoryStream();
                     encoder.Save(stream);
 
-                    _publish(new
+                    await _publish(new
                     {
                         image = "data:image/jpeg;base64," + Convert.ToBase64String(stream.ToArray()),
                         width = frame.Width,
@@ -143,7 +143,7 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
                         timestamp = frame.Timestamp,
                         backend = _backend(),
                         totalFrames = frame.TotalFrames
-                    });
+                    }).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -152,15 +152,14 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
             }
         }
         catch (ObjectDisposedException) { }
-        await Task.CompletedTask;
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _stop.Cancel();
         _signal.Set();
-        try { _worker.GetAwaiter().GetResult(); } catch { }
+        try { await _worker.ConfigureAwait(false); } catch { }
         lock (_gate) _pending = null;
         _signal.Dispose();
         _stop.Dispose();
