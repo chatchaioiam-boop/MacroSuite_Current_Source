@@ -15,6 +15,7 @@ public sealed class MacroWorker
     private readonly IWindowCaptureProvider _captureProvider;
     private readonly IInputProvider _inputProvider;
     private readonly bool _ownsCaptureProvider;
+    private readonly bool _ownsInputProvider;
     private int _attackCount,_targetCount;
     private const int RequiredHits=2;
     private const double TabInterval=1.5;
@@ -31,8 +32,12 @@ public sealed class MacroWorker
     {
         _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;
         _ownsCaptureProvider = captureProvider is null;
+        _ownsInputProvider = inputProvider is null;
         _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter(_log);
-        _inputProvider = inputProvider ?? ProviderRegistry.GetInput("window-message");
+        string inputId = string.IsNullOrWhiteSpace(cfg.InputProvider) ||
+            cfg.InputProvider.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                ? "window-message" : cfg.InputProvider;
+        _inputProvider = inputProvider ?? ProviderRegistry.GetInput(inputId);
     }
 
     private bool CornerStop()
@@ -54,8 +59,13 @@ public sealed class MacroWorker
         try { RunCore(); }
         finally
         {
-            if (_ownsCaptureProvider && _captureProvider is IDisposable disposable)
-                disposable.Dispose();
+            if (_ownsCaptureProvider && _captureProvider is IDisposable captureDisposable)
+                captureDisposable.Dispose();
+            if (_ownsInputProvider && _inputProvider is IDisposable inputDisposable)
+            {
+                try { inputDisposable.Dispose(); }
+                catch (Exception ex) { _log("Input provider shutdown warning: " + ex.Message); }
+            }
         }
     }
 
