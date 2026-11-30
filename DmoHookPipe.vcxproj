@@ -69,8 +69,10 @@
       <SubSystem>Windows</SubSystem>
       <ModuleDefinitionFile>$(ProjectDir)DmoHookPipe.def</ModuleDefinitionFile>
       <AdditionalLibraryDirectories>$(VCPKG_INSTALLATION_ROOT)\installed\$(VcpkgTriplet)\lib;$(VCPKG_ROOT)\installed\$(VcpkgTriplet)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies Condition="'$(Configuration)'=='Release'">minhook.x32.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalDependencies Condition="'$(Configuration)'=='Debug'">minhook.x32d.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Platform)'=='Win32' and '$(Configuration)'=='Release'">minhook.x32.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Platform)'=='Win32' and '$(Configuration)'=='Debug'">minhook.x32d.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Platform)'=='x64' and '$(Configuration)'=='Release'">minhook.x64.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Platform)'=='x64' and '$(Configuration)'=='Debug'">minhook.x64d.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
 
