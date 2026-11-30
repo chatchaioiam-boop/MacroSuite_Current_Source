@@ -29,6 +29,12 @@
 
   <ItemGroup>
     <Compile Remove="Services\HookClient.cs" />
+    <Compile Remove="LegacyWgc\Services\ProviderContracts.cs" />
+    <Compile Remove="LegacyWgc\Services\CapabilityScanner.cs" />
+    <Compile Remove="LegacyWgc\Services\CaptureQualityAnalyzer.cs" />
+    <Compile Remove="LegacyWgc\Services\BackgroundCapture.cs" />
+    <Compile Remove="LegacyWgc\Services\GdiBitBltCaptureProvider.cs" />
+    <Compile Remove="LegacyWgc\Services\WindowsGraphicsCaptureProvider.cs" />
     <Content Include="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
