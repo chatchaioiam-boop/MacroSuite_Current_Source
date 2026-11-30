@@ -33,7 +33,7 @@ try
     Assert(reader.TryRead(out var read1, out var header1), "Reader did not receive first frame");
     Assert(read1.SequenceEqual(first), "First frame payload differs");
     Assert(header1.ProducerSeq == 1 && header1.ActiveSlot == 0, "First frame metadata differs");
-    Assert(header1.PayloadLength == 48 && header1.Stride == 16, "First frame bounds differ");
+    Assert(header1.PayloadLength == 48 && header1.Stride == 16 && header1.SlotCapacity == 48, "First frame bounds differ");
     Assert(!reader.TryRead(out _, out _), "Reader returned a duplicate sequence");
 
     // Smaller frames must copy only their actual payload, not the full configured slot.
