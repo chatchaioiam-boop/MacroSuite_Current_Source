@@ -16,7 +16,7 @@ This is a source-review status, not a build or runtime test report.
   - producer-selected active slot;
   - named-mutex synchronization;
   - checked dimensions and exact payload copy length;
-  - reader validates protocol version and mapping capacity;
+  - reader validates protocol version, explicit SlotCapacity, and mapping capacity;
   - reader can consume the latest published frame after connecting.
 - Corrected DwmCap:
   - GetWindowDisplayAffinity is declared as BOOL;
@@ -58,7 +58,7 @@ This is a source-review status, not a build or runtime test report.
 4. **Hook installation:** NativeInjector currently loads a DLL only. It does not call the exported `MsHook_Install(pipeName)`; HookClient will not receive a pipe connection merely because LoadLibrary succeeded.
 5. **DMO architecture:** the confirmed DMO target is x86, while the current HookDll project is x64-only. The corrected injector deliberately rejects mismatched architectures. An x86 HookDll plus an x86 helper/controller boundary is required before DMO hook integration can be enabled.
 6. **Native hook lifecycle:** do not unload HookDll until `MsHook_Uninstall` has completed. DllMain must not perform complex trampoline teardown under Loader Lock.
-7. **Verification:** a Windows managed-build workflow has been added, but no successful workflow run has been observed. No unit test, WGC runtime test, DMO runtime test, or hook integration test has been run against this branch.
+7. **Verification:** Windows CI successfully compiled all managed projects with 0 warnings and 0 errors. The first FrameGrab protocol test run exposed a second-slot read mismatch; protocol v2 now stores SlotCapacity explicitly rather than deriving it from the view capacity. A rerun is queued. No WGC runtime test, DMO runtime test, or hook integration test has been run against this branch.
 
 ## Next implementation order
 
