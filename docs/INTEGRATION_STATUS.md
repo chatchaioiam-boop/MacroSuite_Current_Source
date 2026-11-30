@@ -7,7 +7,8 @@ This is a source-review status, not a build or runtime test report.
 ## Changes committed on this branch
 
 - Restored the intended `src/MacroSuite.*` directory structure in the Git branch by adding project/source files at their solution-referenced paths. Root-level imported copies are retained for now; no files have been deleted.
-- Added a Windows GitHub Actions workflow to build the WPF app and managed project references with native HookDll build skipped. The workflow has not yet produced a verified run result.
+- Added a Windows GitHub Actions workflow to build the WPF app and managed project references with native HookDll build skipped, then run the Shared Frame Ring protocol harness. The workflow has not yet produced a verified run result.
+- Added `tests/MacroSuite.FrameGrab.ProtocolTests` to check the 64-byte header offsets, empty initial state, exact payload length, rotating slot selection, duplicate-sequence suppression, and invalid-stride rejection.
 
 - Added `docs/INTEGRATION_7_SYSTEMS.md` describing the target architecture and staged integration.
 - Added `docs/SHARED_FRAME_RING_PROTOCOL_V2.md` and changed `SharedFrameRing.cs` to protocol v2:
@@ -39,10 +40,11 @@ This is a source-review status, not a build or runtime test report.
   - validates HWND and dimensions;
   - checks DC/DIB setup;
   - emits no frame when both BitBlt and PrintWindow fail;
-  - reports loop failures instead of silently terminating.
+  - reports loop failures instead of silently terminating;
+  - rate-limits repeated capture-failure notifications.
 - Hardened NativeInjector:
   - validates HWND/PID and DLL path;
-  - uses IsWow64Process2 and rejects mismatched architectures;
+  - uses IsWow64Process2, enforces the current x64 HookDll architecture, and rejects mismatched targets;
   - requests narrower process rights;
   - checks remote write length and wait/thread results;
   - does not free the remote path buffer if the remote LoadLibrary thread times out;
