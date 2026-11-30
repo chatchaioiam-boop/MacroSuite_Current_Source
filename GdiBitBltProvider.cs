@@ -85,7 +85,7 @@ public sealed class GdiBitBltProvider : ICaptureProvider
         }
 
         _old = SelectObject(_memDc, _dib);
-        if (_old == 0 || _old == new nint(-1))
+        if (_old == 0 || _old == new IntPtr(-1))
         {
             ReleaseResources();
             throw new InvalidOperationException("SelectObject ล้มเหลว");
