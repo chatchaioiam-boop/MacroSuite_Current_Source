@@ -104,8 +104,8 @@ internal static class Program
         return p.Length == 4 &&
                (p[0] == "KD" || p[0] == "KU") &&
                uint.TryParse(p[1], out uint vk) && vk <= 255 &&
-               uint.TryParse(p[2], out _) &&
-               uint.TryParse(p[3], out _);
+               uint.TryParse(p[2], out uint scan) && scan <= 0x7F &&
+               uint.TryParse(p[3], out uint extended) && extended <= 1;
     }
 
     sealed class RemoteProcess : IDisposable
