@@ -107,7 +107,11 @@ namespace {
 }
 namespace HookPipeServer {
     bool Start(DWORD processId) noexcept {
-        if (g_thread.joinable()) return true;
+        if (g_thread.joinable()) {
+            if (!g_stop.load(std::memory_order_acquire)) return true;
+            g_thread.join();
+            g_thread = std::thread{};
+        }
         g_stop.store(false, std::memory_order_release);
         if (!g_stopEvent) g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         else ResetEvent(g_stopEvent);
