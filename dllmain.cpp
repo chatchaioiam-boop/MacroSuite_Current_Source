@@ -1,8 +1,10 @@
 #include <Windows.h>
 #include "HookPipeServer.h"
 #include "DinputHook.h"
+#include "InputOverlay.h"
 
 extern "C" __declspec(dllexport) BOOL WINAPI DmoHookInitialize() {
+    InputOverlay::Init();
     if (!DinputHook::Install()) return FALSE;
     if (!HookPipeServer::Start(GetCurrentProcessId())) {
         DinputHook::Remove();
