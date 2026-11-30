@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace MacroSuite.Injector;
