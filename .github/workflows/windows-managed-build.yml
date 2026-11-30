@@ -1,12 +1,13 @@
 name: Windows managed and native build
 
 on:
-  push:
-    branches:
-      - integration/7-systems-unification
   pull_request:
     branches:
       - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-managed:
