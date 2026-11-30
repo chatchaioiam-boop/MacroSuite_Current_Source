@@ -35,7 +35,7 @@ namespace {
             { std::lock_guard lock(g_deviceMutex); keyboard = g_keyboards.contains(self); }
             if (keyboard) {
                 auto* state = static_cast<BYTE*>(data);
-                for (UINT i = 0; i < 256; ++i) if (InputOverlay::IsDown(i)) state[i] |= 0x80;
+                for (UINT i = 0; i < 256; ++i) if (InputOverlay::IsKeyDown(i)) state[i] |= 0x80;
             }
         }
         return hr;
