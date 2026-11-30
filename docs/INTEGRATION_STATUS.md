@@ -41,11 +41,19 @@ This document distinguishes source integration, CI evidence, and desktop/runtime
 
 ## CI evidence and current state
 
-- Earlier Windows managed build at commit `a1fe165`: Release x64 WPF and managed references compiled with 0 warnings / 0 errors; FrameGrab protocol tests passed.
-- The x86 helper subsequently compiled and published successfully in CI. Its first smoke-test step failed because the PowerShell step propagated the helper's expected usage exit code; the workflow was corrected to explicitly exit successfully after asserting that code.
-- The first x86 native build reached compilation but failed to locate `MinHook.h`. The workflow now explicitly validates and exposes the vcpkg x86 include/library paths to MSBuild. This correction still requires a passing CI run.
-- Latest branch changes include HookBridge, MacroWorker, WPF UI, helper lifecycle, VK/DIK mapping and packaging. Their final CI status is pending.
-- No local desktop run, actual DMO injection, DirectInput key acceptance, WGC runtime capture, GDI fallback runtime capture, or end-to-end MacroWorker/template regression has been verified.
+Latest complete Windows workflow: [run 46364068493](https://github.com/chatchaioiam-boop/MacroSuite_Current_Source/actions/runs/46364068493), commit `c0a58dea87aa187dc047a3afcaaf8a009632f2dd`.
+
+All three jobs passed:
+- **Managed build:** Release x64 WPF and managed modules compiled; x86 helper published; helper startup/architecture smoke test passed.
+- **FrameGrab:** SharedFrameRing protocol tests passed.
+- **Native Hook:** Win32 DmoHookPipe built successfully using the vcpkg MinHook dependency; PE machine verified as I386 and required lifecycle exports verified.
+- **Integrated package:** WPF publish succeeded; package verification found `hooks/MacroSuite.DmoHook.Helper.exe` and `hooks/DmoHookPipe.dll`; artifact uploaded.
+
+Artifact: `MacroSuite-integrated-x64` (GitHub Actions artifact ID `15351681327`, approximately 100 MB, expires 2027-02-28). The ZIP was downloaded and checked locally in the working environment: archive integrity passed; `MacroSuite.exe` is PE AMD64; helper and Hook DLL are PE I386.
+
+The helper lifecycle exports accept one `LPVOID` parameter so they match the `CreateRemoteThread` calling convention on x86. The helper validates the Hook DLL's PE machine before injection and confirms the loaded module through the target's module snapshot.
+
+No desktop/runtime acceptance has yet been established for WebView2 startup, WGC/GDI capture against DMO, actual DMO injection, DirectInput key delivery, MacroWorker templates/state transitions, or external Shared Memory Producer interoperability. CI proves compilation and package composition, not successful operation inside the live game.
 
 ## Remaining acceptance gates
 
