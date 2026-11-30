@@ -63,7 +63,7 @@ public sealed class WindowsCaptureProvider : ICaptureProvider
         var levels = new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
         var hr = D3D11.D3D11CreateDevice(null, DriverType.Hardware,
             DeviceCreationFlags.BgraSupport, levels, out _device, out _, out _ctx);
-        Hr(hr, "D3D11CreateDevice");
+        if (hr.Failure) throw new InvalidOperationException("D3D11CreateDevice failed: " + hr.Description);
 
         using (var dxgi = _device!.QueryInterface<IDXGIDevice>())
         {
