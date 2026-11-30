@@ -40,7 +40,7 @@
 
   <Target Name="CopyDmoHookDllToBuildOutput" AfterTargets="Build">
     <MakeDir Directories="$(OutDir)hooks" />
-    <Copy SourceFiles="hooks\DmoHookPipe.dll" DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true"
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll" DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true"
           Condition="Exists('hooks\DmoHookPipe.dll')" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\Win32\$(Configuration)\DmoHookPipe.dll"
           DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true"
@@ -50,7 +50,7 @@
   <Target Name="PublishDmoHookHelperToPublishOutput" AfterTargets="Publish">
     <MakeDir Directories="$(PublishDir)hooks" />
     <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\MacroSuite.DmoHook.Helper\MacroSuite.DmoHook.Helper.csproj&quot; --configuration $(Configuration) --runtime win-x86 --self-contained true -o &quot;$(PublishDir)hooks&quot;" />
-    <Copy SourceFiles="hooks\DmoHookPipe.dll" DestinationFolder="$(PublishDir)hooks" SkipUnchangedFiles="true"
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll" DestinationFolder="$(PublishDir)hooks" SkipUnchangedFiles="true"
           Condition="Exists('hooks\DmoHookPipe.dll')" />
   </Target>
 
