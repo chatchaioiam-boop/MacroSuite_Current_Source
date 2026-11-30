@@ -17,7 +17,9 @@ public sealed record DiagReport(
 {
     // PreflightPassed means probes found no blocker; only a real frame can verify capture.
     public bool WgcAllowed => !Findings.Any(x => x.Severity == DiagSeverity.Blocker);
-    public bool GdiAllowed => Verdict != DiagVerdict.Unsupported;
+    // GDI does not require D3D; block it only when the target/window policy makes capture unsafe or unavailable.
+    public bool GdiAllowed => !Findings.Any(x => x.Code is
+        "DWM_NO_WINDOW" or "DWM_CLOAKED" or "DWM_MINIMIZED" or "DWM_DISPLAY_AFFINITY");
 }
 
 public interface IDiagnosticProbe
