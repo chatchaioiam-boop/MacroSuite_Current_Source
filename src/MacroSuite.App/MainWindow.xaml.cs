@@ -180,7 +180,7 @@ public partial class MainWindow : Window
         _captureCts = new CancellationTokenSource();
 
         _previewSink = new PreviewSink(
-            frame => Send("previewFrame", frame),
+            frame => SendAsync("previewFrame", frame),
             message => Send("previewError", message),
             () => _capture.ActiveBackend?.ToString() ?? "Starting");
         ICaptureSink sink = _previewSink;
@@ -201,7 +201,7 @@ public partial class MainWindow : Window
         }
         catch
         {
-            _previewSink?.Dispose();
+            if (_previewSink is not null) await _previewSink.DisposeAsync();
             _previewSink = null;
             _frameProducer?.Dispose();
             _frameProducer = null;
@@ -217,7 +217,7 @@ public partial class MainWindow : Window
         try { await _capture.StopAsync(); }
         finally
         {
-            _previewSink?.Dispose();
+            if (_previewSink is not null) await _previewSink.DisposeAsync();
             _previewSink = null;
             _captureCts?.Dispose();
             _captureCts = null;
@@ -377,6 +377,27 @@ public partial class MainWindow : Window
         _readerCts = null;
         _frameReader?.Dispose();
         _frameReader = null;
+    }
+
+    Task SendAsync(string type, object? data)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            Send(type, data);
+            return Task.CompletedTask;
+        }
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return Task.CompletedTask;
+        try
+        {
+            return Dispatcher.InvokeAsync(
+                () => Send(type, data),
+                System.Windows.Threading.DispatcherPriority.Background).Task;
+        }
+        catch (InvalidOperationException)
+        {
+            return Task.CompletedTask;
+        }
     }
 
     void Send(string type, object? data)
