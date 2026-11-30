@@ -16,6 +16,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Publish x86 DMO Hook helper
+        run: dotnet publish src/MacroSuite.DmoHook.Helper/MacroSuite.DmoHook.Helper.csproj --configuration Release --runtime win-x86 --self-contained true -o artifacts/dmo-hook-helper
+      - name: Smoke test x86 helper startup
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\artifacts\dmo-hook-helper\MacroSuite.DmoHook.Helper.exe"
+          if ($LASTEXITCODE -ne 11) { throw "Unexpected helper startup exit code: $LASTEXITCODE" }
       - name: Restore MacroSuite WPF application and managed modules
         run: dotnet restore src/MacroSuite.App/MacroSuite.App.csproj -p:Platform=x64
       - name: Build managed application and referenced modules
