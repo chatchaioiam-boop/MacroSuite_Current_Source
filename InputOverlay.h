@@ -20,5 +20,6 @@ public:
 
 private:
     static std::array<std::atomic<bool>, 256> s_keys;
+    static std::array<std::atomic<bool>, 256> s_scanCodes;
     static std::array<std::atomic<bool>, 5> s_mouse;
 };
