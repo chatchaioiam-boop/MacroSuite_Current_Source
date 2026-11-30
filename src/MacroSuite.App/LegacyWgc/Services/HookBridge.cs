@@ -101,7 +101,7 @@ public sealed class HookBridge : IDisposable
             _helperError = _helper.StandardError.ReadToEndAsync();
 
             string ready;
-            try { ready = ReadLine(_helperOutput, TimeSpan.FromSeconds(20), "helper startup"); }
+            try { ready = ReadLine(_helperOutput, TimeSpan.FromSeconds(35), "helper startup"); }
             catch
             {
                 string error = ReadHelperError();
