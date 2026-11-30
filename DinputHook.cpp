@@ -153,6 +153,11 @@ namespace DinputHook {
                 keyboard->Release();
             directInput->Release();
         }
+
+        if (!g_originalGetDeviceState) {
+            Remove();
+            return false;
+        }
         return true;
     }
     bool Remove() noexcept {
