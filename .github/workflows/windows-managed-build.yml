@@ -58,9 +58,12 @@ jobs:
         run: |
           $dll = "Win32/Release/DmoHookPipe.dll"
           if (!(Test-Path $dll)) { throw "x86 DMO Hook DLL not produced" }
-          $headers = & dumpbin /nologo /headers $dll
+          $vsPath = & "$env:ProgramFiles(x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products "*" -property installationPath
+          $dumpbin = Get-ChildItem (Join-Path $vsPath "VC\Tools\MSVC") -Filter "dumpbin.exe" -Recurse | Where-Object { $_.FullName -match "\\Hostx64\\x86\\dumpbin\.exe$" } | Select-Object -First 1
+          if (!$dumpbin) { throw "Could not locate x86-hosted dumpbin.exe under $vsPath" }
+          $headers = & $dumpbin.FullName /nologo /headers $dll
           if (($headers -join "`n") -notmatch "14C machine \(x86\)") { throw "DmoHookPipe.dll is not PE I386" }
-          $exports = & dumpbin /nologo /exports $dll
+          $exports = & $dumpbin.FullName /nologo /exports $dll
           $text = $exports -join "`n"
           if ($text -notmatch "DmoHookInitialize" -or $text -notmatch "DmoHookShutdown") { throw "Required undecorated exports are missing" }
       - uses: actions/upload-artifact@v4
