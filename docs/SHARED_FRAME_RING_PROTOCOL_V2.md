@@ -25,7 +25,7 @@ This protocol is used by MacroSuite FrameGrab. A producer and reader must use th
 | 24 | int32 | Height | Frame height |
 | 28 | int32 | Stride | Bytes per row, at least width * 4 |
 | 32 | int32 | PayloadLength | Exactly Stride * Height |
-| 36 | uint32 | Reserved | Must be zero |
+| 36 | uint32 | SlotCapacity | Bytes per slot, fixed at producer creation |
 | 40 | int64 | TimestampTicks | Provider timestamp |
 | 48 | int64 | Reserved1 | Reserved |
 | 56 | int64 | Reserved2 | Reserved |
