@@ -223,6 +223,15 @@ public partial class MainWindow : Window
 
         _macroCts?.Dispose();
         _macroCts = new CancellationTokenSource();
+        string inputProvider = ReadString(root, "inputProvider", "window-message");
+        if (inputProvider.Equals("directinput-hook", StringComparison.OrdinalIgnoreCase))
+        {
+            string helper = Path.Combine(AppContext.BaseDirectory, "hooks", "MacroSuite.DmoHook.Helper.exe");
+            string hookDll = Path.Combine(AppContext.BaseDirectory, "hooks", "DmoHookPipe.dll");
+            if (!File.Exists(helper) || !File.Exists(hookDll))
+                throw new FileNotFoundException("DirectInput Hook ต้องมีทั้ง MacroSuite.DmoHook.Helper.exe และ DmoHookPipe.dll ในโฟลเดอร์ hooks");
+        }
+
         var config = new AppConfig
         {
             WindowTitle = window.Title.StartsWith("Client Version", StringComparison.OrdinalIgnoreCase) ? "Client Version" : window.Title,
@@ -237,7 +246,7 @@ public partial class MainWindow : Window
             Threshold = ReadDouble(root, "threshold", 0.80),
             LoopDelay = ReadDouble(root, "loopDelay", 0.12),
             SendTarget = "fallback",
-            InputProvider = ReadString(root, "inputProvider", "window-message")
+            InputProvider = inputProvider
         };
 
         var worker = new MacroWorker(config, _macroCts.Token,
