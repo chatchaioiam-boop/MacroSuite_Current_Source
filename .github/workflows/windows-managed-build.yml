@@ -20,3 +20,6 @@ jobs:
         run: dotnet restore src/MacroSuite.App/MacroSuite.App.csproj -p:Platform=x64
       - name: Build managed application and referenced modules
         run: dotnet build src/MacroSuite.App/MacroSuite.App.csproj --no-restore --configuration Release -p:Platform=x64 -p:SkipHookBuild=true
+
+      - name: Run Shared Frame Ring protocol tests
+        run: dotnet run --project tests/MacroSuite.FrameGrab.ProtocolTests/MacroSuite.FrameGrab.ProtocolTests.csproj --configuration Release -p:Platform=x64
