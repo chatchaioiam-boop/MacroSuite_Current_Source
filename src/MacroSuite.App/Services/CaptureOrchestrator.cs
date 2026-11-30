@@ -37,9 +37,17 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             _runToken = ct;
             _recoveries = 0;
 
-            var order = LastReport.WgcAllowed
-                ? new[] { CaptureBackend.WindowsGraphicsCapture, CaptureBackend.GdiBitBlt }
-                : new[] { CaptureBackend.GdiBitBlt };
+            var order = new List<CaptureBackend>(2);
+            if (LastReport.WgcAllowed)
+                order.Add(CaptureBackend.WindowsGraphicsCapture);
+            if (LastReport.GdiAllowed)
+                order.Add(CaptureBackend.GdiBitBlt);
+            if (order.Count == 0)
+            {
+                _request = null;
+                _sink = null;
+                throw new InvalidOperationException("Diagnostics ไม่อนุญาตให้ใช้ทั้ง WGC และ GDI กับหน้าต่างนี้");
+            }
 
             Exception? last = null;
             foreach (var backend in order)
@@ -89,6 +97,11 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         StatusChanged?.Invoke(this, $"[{fault.Backend}] {fault.Code}: {fault.Message}");
         if (!fault.Recoverable || fault.Backend != CaptureBackend.WindowsGraphicsCapture)
             return;
+        if (LastReport?.GdiAllowed != true)
+        {
+            StatusChanged?.Invoke(this, "WGC มีปัญหา แต่ DwmCap ไม่อนุญาต GDI fallback สำหรับหน้าต่างนี้");
+            return;
+        }
 
         try
         {
