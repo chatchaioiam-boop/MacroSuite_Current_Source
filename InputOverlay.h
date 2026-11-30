@@ -9,6 +9,8 @@ public:
     static void Init();
     static void SetKey(unsigned vk, bool down);
     static bool IsKeyDown(unsigned vk);
+    static void SetScanCode(unsigned scanCode, bool down);
+    static bool IsScanCodeDown(unsigned scanCode);
     static void ReleaseAll();
 
     static void SetMouseButton(unsigned idx, bool down);
