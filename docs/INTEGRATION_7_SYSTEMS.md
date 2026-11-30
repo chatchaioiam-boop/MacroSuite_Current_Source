@@ -42,7 +42,7 @@ The native Hook primes a temporary system-keyboard device to install the DirectI
 
 ## CI and verification
 
-Latest Windows CI run `46364068493` passed all jobs: Release x64 WPF/managed build, self-contained x86 helper publish and startup/architecture smoke test, FrameGrab protocol tests, Win32 DmoHookPipe build, PE I386/export verification, and integrated package assembly. The package artifact `MacroSuite-integrated-x64` was downloaded and its ZIP integrity and PE architectures were independently checked.
+Latest Windows CI run `46393339403` passed all jobs: Release x64 WPF/managed build, self-contained x86 helper publish and startup/architecture smoke test, FrameGrab protocol tests, Win32 DmoHookPipe build, PE I386/export verification, and integrated package assembly. Artifact `MacroSuite-integrated-x64` (ID `15364043494`, 100,344,505 bytes) and `dmo-hook-x86` (ID `15365012583`) were uploaded; the workflow verified the x86 helper and Hook DLL are present in the integrated package.
 
 No desktop/runtime acceptance has yet been established for:
 - WebView2 startup and WPF dashboard behavior on the user's machine;
@@ -50,6 +50,17 @@ No desktop/runtime acceptance has yet been established for:
 - DMO x86 Hook injection, existing DirectInput device interception, key delivery and shutdown;
 - MacroWorker Search/HP100/HP0 regression with real templates;
 - real cross-process Shared Memory Producer/Reader interoperability.
+
+## Consolidation refinements — 2026-11-30
+
+- Live Preview uses a bounded latest-frame `PreviewSink`; image resize/JPEG encoding runs off the capture callback, and asynchronous WebView2 dispatch backpressure prevents queued preview messages from growing without bound.
+- The WGC provider now uses the WinRT `GraphicsCaptureItem.As<IGraphicsCaptureItemInterop>()` pattern and the same item IID already present in the legacy WGC provider. The old manual activation-factory path that returned `0x80070057` is removed.
+- GDI's 32-bit BI_RGB DIB is normalized to opaque BGRA32 before publishing frames. `DmoDiagProbe` uses `IID_IUnknown` for COM activation tests.
+- `GdiAllowed` is evaluated separately from WGC/D3D eligibility. GDI is omitted when DwmCap reports an invalid, cloaked, minimized, or display-affinity-restricted target.
+- MacroWorker's `MacroSuiteCaptureProviderAdapter` now shares the Main WPF `CaptureOrchestrator`; the adapter uses `Mat.FromPixelData` and converts the borrowed frame synchronously to an owned BGR Mat.
+- The active WPF build excludes the unused x64 HookDll build/copy and legacy x64 NativeInjector/HookClient assembly. Legacy source is retained. The DMO path remains the x86 Helper and `DmoHookPipe.dll`.
+
+CI does not replace the required live-game acceptance. WGC/GDI image quality, Hook injection and DirectInput delivery, MacroWorker template/state-machine behavior, and external Shared Memory Producer interoperability still require testing against the running DMO client.
 
 ## Implementation and acceptance order
 
