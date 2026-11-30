@@ -171,7 +171,6 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         finally
         {
             _lifecycle.Release();
-            _lifecycle.Dispose();
         }
     }
 
