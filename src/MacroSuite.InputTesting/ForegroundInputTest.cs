@@ -22,12 +22,12 @@ public sealed class ForegroundInputTest
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
     [DllImport("user32.dll")] static extern bool PostMessage(nint h, uint m, nint w, nint l);
-    [DllImport("user32.dll")] static extern nint SendMessage(nint h, uint m, nint w, nint l);
+    [DllImport("user32.dll", SetLastError = true)] static extern nint SendMessageTimeout(nint h, uint m, nint w, nint l, uint flags, uint timeoutMs, out nint result);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
     [DllImport("user32.dll")] static extern bool IsWindow(nint h);
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out RECT r);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] static extern bool ClientToScreen(nint h, ref POINT p);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll")] static extern int GetWindowLong(nint h, int i);
     [DllImport("kernel32.dll", SetLastError = true)] static extern nint OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
@@ -35,6 +35,7 @@ public sealed class ForegroundInputTest
     const uint WM_MOUSEMOVE = 0x0200;
     const int GWL_EXSTYLE = -20;
     const int WS_EX_TRANSPARENT = 0x20;
+    const uint SMTO_ABORTIFHUNG = 0x0002;
 
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
@@ -57,8 +58,7 @@ public sealed class ForegroundInputTest
         }
 
         int cx = (rc.L + rc.R) / 2, cy = (rc.T + rc.B) / 2;
-        var origin = new POINT { X = 0, Y = 0 };
-        bool hasOrigin = ClientToScreen(hwnd, ref origin);
+        bool hasCursor = GetCursorPos(out POINT cursorBefore);
 
         var sw = Stopwatch.StartNew();
         bool posted = PostMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
@@ -68,10 +68,13 @@ public sealed class ForegroundInputTest
 
         ct.ThrowIfCancellationRequested();
         sw.Restart();
-        _ = SendMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
+        bool responded = SendMessageTimeout(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8),
+            SMTO_ABORTIFHUNG, 2000, out _) != 0;
         sw.Stop();
-        results.Add(new(InputPath.SendMessage, true, true, sw.Elapsed.TotalMilliseconds,
-            "WndProc ของหน้าต่างตอบกลับแล้ว; ไม่ได้ยืนยันว่า logic ภายในเกมนำ input ไปใช้"));
+        results.Add(new(InputPath.SendMessage, responded, responded, sw.Elapsed.TotalMilliseconds,
+            responded
+                ? "WndProc ของหน้าต่างตอบกลับแล้ว; ไม่ได้ยืนยันว่า logic ภายในเกมนำ input ไปใช้"
+                : "WndProc ไม่ตอบภายใน 2 วินาที หรือข้อความถูกปฏิเสธ"));
 
         ct.ThrowIfCancellationRequested();
         bool fgOk = GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd);
@@ -94,7 +97,7 @@ public sealed class ForegroundInputTest
                 accepted
                     ? "SendInput ยอมรับ event ครบ; ยังไม่ได้สังเกตผลที่เกมได้รับ"
                     : "SendInput ยอมรับ event ไม่ครบ"));
-            if (hasOrigin) SetCursorPos(origin.X, origin.Y);
+            if (hasCursor) SetCursorPos(cursorBefore.X, cursorBefore.Y);
         }
 
         GetWindowThreadProcessId(hwnd, out uint pid);
