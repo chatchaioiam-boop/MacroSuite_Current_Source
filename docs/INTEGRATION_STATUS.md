@@ -6,6 +6,9 @@ This is a source-review status, not a build or runtime test report.
 
 ## Changes committed on this branch
 
+- Restored the intended `src/MacroSuite.*` directory structure in the Git branch by adding project/source files at their solution-referenced paths. Root-level imported copies are retained for now; no files have been deleted.
+- Added a Windows GitHub Actions workflow to build the WPF app and managed project references with native HookDll build skipped. The workflow has not yet produced a verified run result.
+
 - Added `docs/INTEGRATION_7_SYSTEMS.md` describing the target architecture and staged integration.
 - Added `docs/SHARED_FRAME_RING_PROTOCOL_V2.md` and changed `SharedFrameRing.cs` to protocol v2:
   - explicit 64-byte header with non-overlapping fields;
@@ -48,12 +51,12 @@ This is a source-review status, not a build or runtime test report.
 ## Blocking integration work still open
 
 1. **Repository layout:** the current tree has project files and source files at repository root, while `MacroSuite.sln` points to `src/MacroSuite.*` paths and project references point to sibling project directories. This layout must be normalized before a trustworthy solution build.
-2. **Main WPF shell:** `MainWindow.xaml` declares WebView2, but the reviewed tree has no WebView2 package reference or UI initialization/bridge. The current loading overlay therefore has no verified route to a working UI.
+2. **Main WPF shell:** the WebView2 package reference and asset-copy rule are now in the structured App project, but `MainWindow.xaml.cs` and `wwwroot/index.html` are still absent from the structured App source. The loading overlay therefore has no initialization/bridge and the UI is not yet functional.
 3. **MacroWorker integration:** the existing MacroWorker uses the legacy pull-based `IWindowCaptureProvider.Capture(hwnd)` returning OpenCvSharp Mat. MacroSuite CaptureOrchestrator is push-based `ICaptureProvider.StartAsync(..., ICaptureSink)`. No tested adapter currently joins these contracts. Preserve MacroWorker and state machine; implement and test an adapter rather than rewriting the worker.
 4. **Hook installation:** NativeInjector currently loads a DLL only. It does not call the exported `MsHook_Install(pipeName)`; HookClient will not receive a pipe connection merely because LoadLibrary succeeded.
 5. **DMO architecture:** the confirmed DMO target is x86, while the current HookDll project is x64-only. The corrected injector deliberately rejects mismatched architectures. An x86 HookDll plus an x86 helper/controller boundary is required before DMO hook integration can be enabled.
 6. **Native hook lifecycle:** do not unload HookDll until `MsHook_Uninstall` has completed. DllMain must not perform complex trampoline teardown under Loader Lock.
-7. **Verification:** no Windows build, unit test, WGC runtime test, DMO runtime test, or hook integration test has been run against this branch.
+7. **Verification:** a Windows managed-build workflow has been added, but no successful workflow run has been observed. No unit test, WGC runtime test, DMO runtime test, or hook integration test has been run against this branch.
 
 ## Next implementation order
 
