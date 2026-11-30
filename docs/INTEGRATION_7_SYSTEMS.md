@@ -55,8 +55,10 @@ Main WPF App
 6. Specify and test a versioned Shared Memory protocol before enabling FrameGrab.
 7. Correct input-test reporting so API acceptance is not mistaken for observed game input.
 8. Repair Injector/Hook lifecycle and architecture matching; test x86 and x64 independently.
-9. Run build, unit/integration tests, then DMO runtime regression tests.
-10. Only after successful validation, identify obsolete files by dependency/reference analysis and remove them in a separate reviewed change.
+9. Restore the WPF shell: MainWindow.xaml declares a WebView2 control, but the reviewed snapshot has no MainWindow.xaml.cs and the App project does not declare the WebView2 package. Verify the intended UI host and restore its initialization/bridge before treating Main WPF as runnable.
+10. Wire MacroWorker to the unified CaptureOrchestrator. The current MacroWorker defaults to ProviderRegistry.GetCapture(\"print-window\") and uses a different DMO.VisualMacro provider contract; do not assume the new MacroSuite ICaptureProvider is already connected.
+11. Run build, unit/integration tests, then DMO runtime regression tests.
+12. Only after successful validation, identify obsolete files by dependency/reference analysis and remove them in a separate reviewed change.
 
 ## Project folder rename
 
