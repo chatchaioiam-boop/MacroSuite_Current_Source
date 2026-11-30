@@ -16,7 +16,7 @@ public sealed record DiagReport(
     IReadOnlyList<DiagFinding> Findings)
 {
     // PreflightPassed means probes found no blocker; only a real frame can verify capture.
-    public bool WgcAllowed => Verdict == DiagVerdict.PreflightPassed;
+    public bool WgcAllowed => !Findings.Any(x => x.Severity == DiagSeverity.Blocker);
     public bool GdiAllowed => Verdict != DiagVerdict.Unsupported;
 }
 
