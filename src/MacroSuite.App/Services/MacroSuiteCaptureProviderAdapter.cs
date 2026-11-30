@@ -19,6 +19,9 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
     Task? _startTask;
     nint _hwnd;
     bool _disposed;
+    readonly Action<string>? _log;
+
+    public MacroSuiteCaptureProviderAdapter(Action<string>? log = null) => _log = log;
 
     public string Id => "macrosuite-orchestrator";
     public string DisplayName => "MacroSuite WGC / GDI CaptureOrchestrator";
@@ -68,11 +71,7 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
         start.GetAwaiter().GetResult();
     }
 
-    void OnStatusChanged(object? sender, string message)
-    {
-        // Status is available through the orchestrator; MacroWorker remains the owner
-        // of user-facing log messages and does not need UI-thread callbacks here.
-    }
+    void OnStatusChanged(object? sender, string message) => _log?.Invoke(message);
 
     public void OnFrame(in FrameView frame)
     {
