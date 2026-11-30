@@ -43,6 +43,7 @@ try
     producer.OnFrame(in frame2);
 
     Assert(reader.TryRead(out var read2, out var header2), "Reader did not receive second frame");
+    Console.WriteLine($"Second frame: seq={header2.ProducerSeq}, slot={header2.ActiveSlot}, slotCapacity={header2.SlotCapacity}, payload={header2.PayloadLength}, actual={Convert.ToHexString(read2)}, expected={Convert.ToHexString(second)}");
     Assert(read2.SequenceEqual(second), "Second frame payload was over-read or corrupted");
     Assert(header2.ProducerSeq == 2 && header2.ActiveSlot == 1, "Reader did not follow the rotating slot");
     Assert(header2.Width == 3 && header2.Height == 2 && header2.PayloadLength == 32,
