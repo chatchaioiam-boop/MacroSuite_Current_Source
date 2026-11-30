@@ -10,7 +10,7 @@ Unify the seven requested capabilities around one Main WPF application while ret
 - **BackgroundCapture:** Windows Graphics Capture (WGC) is primary. GDI BitBlt/PrintWindow is a conditional fallback only when it actually produces a valid frame; it is not guaranteed to capture an occluded window.
 - **Capture Diagnostics:** DmoDiag and DwmCap are preflight diagnostics. A real first frame is required before reporting runtime capture success.
 - **FrameGrab:** optional Shared Memory Reader/Producer using protocol v2 with explicit bounds and slot selection.
-- **Input Testing:** ForegroundInputTest remains a user-confirmed test; API acceptance is not automatically treated as proof of game-side delivery.
+- **Input Testing:** ForegroundInputTest is user-confirmed and separates API `Accepted` from nullable `Observed`. SendMessage observation means only that the window procedure returned, not that game logic consumed the input; its wait is bounded and SendInput restores the cursor.
 - **Macro Controller:** Main WPF owns lifecycle and commands. MacroWorker and its state machine are retained; MacroSuiteCaptureProviderAdapter bridges the unified capture orchestrator to the legacy Mat-based pull interface.
 - **Injector / Hook:** DMO is x86. Main WPF remains x64 and launches a separate x86 helper. The helper injects only the x86 DmoHookPipe DLL, invokes its exported lifecycle functions, and owns the target-side named-pipe client. The x64 HookDll path is not used for DMO.
 
