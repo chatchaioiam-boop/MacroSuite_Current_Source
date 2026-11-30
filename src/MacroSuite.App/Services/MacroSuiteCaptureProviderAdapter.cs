@@ -83,11 +83,13 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
         using var bgra = new Mat(frame.Height, frame.Width, MatType.CV_8UC4);
         int rowBytes = checked(frame.Width * 4);
         int destinationStride = checked((int)bgra.Step());
+        var rowBuffer = new byte[rowBytes];
         for (int y = 0; y < frame.Height; y++)
         {
             nint source = IntPtr.Add(frame.Data, checked(y * frame.Stride));
             nint destination = IntPtr.Add(bgra.Data, checked(y * destinationStride));
-            Marshal.Copy(source, destination, rowBytes);
+            Marshal.Copy(source, rowBuffer, 0, rowBytes);
+            Marshal.Copy(rowBuffer, 0, destination, rowBytes);
         }
 
         var bgr = new Mat();
