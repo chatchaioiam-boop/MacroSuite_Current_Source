@@ -42,9 +42,7 @@ The native Hook primes a temporary system-keyboard device to install the DirectI
 
 ## CI and verification
 
-Earlier Windows CI at commit `a1fe165` passed the managed Release x64 build with 0 warnings / 0 errors and passed FrameGrab protocol tests.
-
-The x86 helper has compiled and published successfully in CI, and its startup/architecture smoke test passed in a later managed job. The native x86 Hook build previously failed because MSBuild could not locate MinHook.h; the current workflow now checks and supplies vcpkg include/library paths, matches the static CRT, verifies PE I386 architecture and checks exported names. The latest workflow still needs to complete successfully.
+Latest Windows CI run `46364068493` passed all jobs: Release x64 WPF/managed build, self-contained x86 helper publish and startup/architecture smoke test, FrameGrab protocol tests, Win32 DmoHookPipe build, PE I386/export verification, and integrated package assembly. The package artifact `MacroSuite-integrated-x64` was downloaded and its ZIP integrity and PE architectures were independently checked.
 
 No desktop/runtime acceptance has yet been established for:
 - WebView2 startup and WPF dashboard behavior on the user's machine;
