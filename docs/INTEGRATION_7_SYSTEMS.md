@@ -38,7 +38,7 @@ The DMO x86 Hook path now has:
 - separate VK and DirectInput scan-code state arrays, including extended-key handling;
 - guarded remote lifecycle handling: timed-out remote calls do not trigger unsafe memory release or DLL unload.
 
-The native Hook primes a temporary system-keyboard device to install the DirectInput GetDeviceState hook, and lazily classifies keyboard devices through GetDeviceInfo. Existing DMO device interception still requires a real runtime test to confirm that the game's device uses the same hooked implementation. RawInputHook source is present but is not installed by DmoHookInitialize.
+The native Hook primes a temporary system-keyboard device to install the DirectInput GetDeviceState hook, and lazily classifies keyboard devices through GetCapabilities. Existing DMO device interception still requires a real runtime test to confirm that the game's device uses the same hooked implementation. RawInputHook source is present but is not installed by DmoHookInitialize.
 
 ## CI and verification
 
