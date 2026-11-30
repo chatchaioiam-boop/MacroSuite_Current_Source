@@ -94,7 +94,7 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
 
         // FrameView.Data is borrowed only during this callback. Wrap it without
         // copying, then convert synchronously into an owned BGR Mat for MacroWorker.
-        using var bgra = new Mat(frame.Height, frame.Width, MatType.CV_8UC4,
+        using var bgra = Mat.FromPixelData(frame.Height, frame.Width, MatType.CV_8UC4,
             frame.Data, (long)frame.Stride);
         var bgr = new Mat();
         Cv2.CvtColor(bgra, bgr, ColorConversionCodes.BGRA2BGR);
