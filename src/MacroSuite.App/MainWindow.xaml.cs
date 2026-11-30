@@ -219,7 +219,7 @@ public partial class MainWindow : Window
         _macroCts = new CancellationTokenSource();
         var config = new AppConfig
         {
-            WindowTitle = window.Title,
+            WindowTitle = window.Title.StartsWith("Client Version", StringComparison.OrdinalIgnoreCase) ? "Client Version" : window.Title,
             WindowClass = window.ClassName,
             WindowPid = window.ProcessId,
             WindowExe = window.Executable,
@@ -329,8 +329,8 @@ public partial class MainWindow : Window
             if (Web.CoreWebView2 is null) return;
             Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data }, JsonOptions));
         }
-        catch (InvalidOperationException) { }
         catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
     }
 
     static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
