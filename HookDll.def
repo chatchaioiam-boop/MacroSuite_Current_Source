@@ -1,0 +1,4 @@
+EXPORTS
+    MsHook_Install
+    MsHook_Uninstall
+    MsHook_IsInstalled

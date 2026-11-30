@@ -1,0 +1,5 @@
+﻿{
+  "name": "dmohookpipe",
+  "version": "1.0.0",
+  "dependencies": [ "minhook" ]
+}

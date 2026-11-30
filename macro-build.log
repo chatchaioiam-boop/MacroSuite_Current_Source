@@ -1,0 +1,127 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261128141645
+Username: DESKTOP-4U9VDSU\User
+RunAs User: DESKTOP-4U9VDSU\User
+Configuration Name: 
+Machine: DESKTOP-4U9VDSU (Microsoft Windows NT 10.0.19045.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Process ID: 7984
+PSVersion: 5.1.19041.6456
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.19041.6456
+BuildVersion: 10.0.19041.6456
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\User\Desktop\macro-build.log
+
+=== สร้างไฟล์ ===
+  + Directory.Build.props
+  + README.md
+  + publish.ps1
+  + MacroSuite.sln
+  + src/MacroSuite.Capture.Abstractions/MacroSuite.Capture.Abstractions.csproj
+  + src/MacroSuite.Capture.Abstractions/CaptureContracts.cs
+  + src/MacroSuite.Contracts/MacroSuite.Contracts.csproj
+  + src/MacroSuite.Contracts/DiagContracts.cs
+  + src/MacroSuite.Capture.Windows/MacroSuite.Capture.Windows.csproj
+  + src/MacroSuite.Capture.Windows/WindowsCaptureProvider.cs
+  + src/MacroSuite.Capture.Gdi/MacroSuite.Capture.Gdi.csproj
+  + src/MacroSuite.Capture.Gdi/GdiBitBltProvider.cs
+  + src/MacroSuite.Diagnostics/MacroSuite.Diagnostics.csproj
+  + src/MacroSuite.Diagnostics/DwmCapProbe.cs
+  + src/MacroSuite.Diagnostics/DmoDiagProbe.cs
+  + src/MacroSuite.Diagnostics/DiagGate.cs
+  + src/MacroSuite.FrameGrab/MacroSuite.FrameGrab.csproj
+  + src/MacroSuite.FrameGrab/SharedFrameRing.cs
+  + src/MacroSuite.InputTesting/MacroSuite.InputTesting.csproj
+  + src/MacroSuite.InputTesting/InputBuilder.cs
+  + src/MacroSuite.InputTesting/ForegroundInputTest.cs
+  + src/MacroSuite.Injector/MacroSuite.Injector.csproj
+  + src/MacroSuite.Injector/NativeInjector.cs
+  + src/MacroSuite.HookDll/HookDll.vcxproj
+  + src/MacroSuite.HookDll/HookDll.def
+  + src/MacroSuite.HookDll/Trampoline.h
+  + src/MacroSuite.HookDll/Trampoline.cpp
+  + src/MacroSuite.HookDll/HookDll.cpp
+  + src/MacroSuite.App/MacroSuite.App.csproj
+  + src/MacroSuite.App/app.manifest
+  + src/MacroSuite.App/App.xaml
+  + src/MacroSuite.App/App.xaml.cs
+  + src/MacroSuite.App/Theme.xaml
+  + src/MacroSuite.App/Services/CompositeSink.cs
+  + src/MacroSuite.App/Services/PreviewSink.cs
+  + src/MacroSuite.App/Services/CaptureOrchestrator.cs
+  + src/MacroSuite.App/Services/HookClient.cs
+  + src/MacroSuite.App/Services/WindowPicker.cs
+  + src/MacroSuite.App/Services/HotkeyManager.cs
+  + src/MacroSuite.App/Services/Doctor.cs
+  + src/MacroSuite.App/Macro/MacroModel.cs
+  + src/MacroSuite.App/Macro/MacroRecorder.cs
+  + src/MacroSuite.App/Macro/MacroPlayer.cs
+  + src/MacroSuite.App/Macro/MacroSerializer.cs
+
+ไฟล์ที่สร้าง: 44
+
+=== dotnet restore ===
+Restore succeeded with 1 warning(s) in 23.2s
+    C:\Users\User\MacroSuite\src\MacroSuite.HookDll\HookDll.vcxproj : warning NU1503: Skipping restore for project 'C:\U
+sers\User\MacroSuite\src\MacroSuite.HookDll\HookDll.vcxproj'. The project file may be invalid or missing targets require
+d for restore.
+
+Build succeeded with 1 warning(s) in 23.4s
+
+=== dotnet build ===
+Restore succeeded with 1 warning(s) in 1.2s
+    C:\Users\User\MacroSuite\src\MacroSuite.HookDll\HookDll.vcxproj : warning NU1503: Skipping restore for project 'C:\U
+sers\User\MacroSuite\src\MacroSuite.HookDll\HookDll.vcxproj'. The project file may be invalid or missing targets require
+d for restore.
+   failed with 1 error(s) (0.0s)
+    C:\Users\User\MacroSuite\src\MacroSuite.HookDll\HookDll.vcxproj(17,3): error MSB4278: The imported file "$(VCTargets
+Path)\Microsoft.Cpp.Default.props" does not exist and appears to be part of a Visual Studio component. This file may req
+uire MSBuild.exe in order to be imported successfully, and so may fail to build in the dotnet CLI.
+  MacroSuite.InputTesting net8.0-windows succeeded (8.1s) → src\MacroSuite.InputTesting\bin\x64\Release\net8.0-windows\M
+acroSuite.InputTesting.dll
+  MacroSuite.Capture.Abstractions net8.0-windows succeeded (8.4s) → src\MacroSuite.Capture.Abstractions\bin\x64\Release\
+net8.0-windows\MacroSuite.Capture.Abstractions.dll
+  MacroSuite.Injector net8.0-windows succeeded (5.6s) → src\MacroSuite.Injector\bin\x64\Release\net8.0-windows\MacroSuit
+e.Injector.dll
+  MacroSuite.Capture.Windows net8.0-windows10.0.19041.0 failed with 3 error(s) (7.1s)
+    C:\Users\User\MacroSuite\src\MacroSuite.Capture.Windows\WindowsCaptureProvider.cs(66,84): error CS1061: 'int' does n
+ot contain a definition for 'CheckError' and no accessible extension method 'CheckError' accepting a first argument of t
+ype 'int' could be found (are you missing a using directive or an assembly reference?)
+    C:\Users\User\MacroSuite\src\MacroSuite.Capture.Windows\WindowsCaptureProvider.cs(132,15): error CS1061: 'GraphicsCa
+ptureSession' does not contain a definition for 'IsBorderRequired' and no accessible extension method 'IsBorderRequired'
+ accepting a first argument of type 'GraphicsCaptureSession' could be found (are you missing a using directive or an ass
+embly reference?)
+    C:\Users\User\MacroSuite\src\MacroSuite.Capture.Windows\WindowsCaptureProvider.cs(141,65): error CS1061: 'int' does
+not contain a definition for 'CheckError' and no accessible extension method 'CheckError' accepting a first argument of
+type 'int' could be found (are you missing a using directive or an assembly reference?)
+  MacroSuite.FrameGrab net8.0-windows succeeded (1.6s) → src\MacroSuite.FrameGrab\bin\x64\Release\net8.0-windows\MacroSu
+ite.FrameGrab.dll
+  MacroSuite.Capture.Gdi net8.0-windows succeeded (3.0s) → src\MacroSuite.Capture.Gdi\bin\x64\Release\net8.0-windows\Mac
+roSuite.Capture.Gdi.dll
+  MacroSuite.Contracts net8.0-windows succeeded (6.8s) → src\MacroSuite.Contracts\bin\x64\Release\net8.0-windows\MacroSu
+ite.Contracts.dll
+  MacroSuite.Diagnostics net8.0-windows10.0.19041.0 failed with 4 error(s) (0.3s)
+    C:\Users\User\MacroSuite\src\MacroSuite.Diagnostics\DmoDiagProbe.cs(24,34): error CS0199: A static readonly field ca
+nnot be used as a ref or out value (except in a static constructor)
+    C:\Users\User\MacroSuite\src\MacroSuite.Diagnostics\DmoDiagProbe.cs(32,34): error CS0199: A static readonly field ca
+nnot be used as a ref or out value (except in a static constructor)
+    C:\Users\User\MacroSuite\src\MacroSuite.Diagnostics\DmoDiagProbe.cs(45,23): error CS1061: 'AdapterDescription' does
+not contain a definition for 'Flags' and no accessible extension method 'Flags' accepting a first argument of type 'Adap
+terDescription' could be found (are you missing a using directive or an assembly reference?)
+    C:\Users\User\MacroSuite\src\MacroSuite.Diagnostics\DwmCapProbe.cs(72,16): error CS0019: Operator '==' cannot be app
+lied to operands of type 'bool' and 'int'
+
+Build failed with 8 error(s) and 1 warning(s) in 16.2s
+
+build ล้มเหลว (exit 1)
+ถ้าติดที่ HookDll: เปิด src\MacroSuite.HookDll\HookDll.vcxproj ใน VS แล้ว build x64 ก่อน 1 ครั้ง
+**********************
+Windows PowerShell transcript end
+End time: 20261128141728
+**********************

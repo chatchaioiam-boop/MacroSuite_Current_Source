@@ -1,0 +1,10 @@
+﻿#pragma once
+#include "framework.h"
+#include <dinput.h>
+#include <string>
+#include <sstream>
+#include <thread>
+#include <atomic>
+#include <mutex>
+#include <array>
+#include <MinHook.h>

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>MacroSuite</AssemblyName>
+    <RootNamespace>MacroSuite.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
+    <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MacroSuite.Contracts\MacroSuite.Contracts.csproj" />
+    <ProjectReference Include="..\MacroSuite.Capture.Abstractions\MacroSuite.Capture.Abstractions.csproj" />
+    <ProjectReference Include="..\MacroSuite.Capture.Windows\MacroSuite.Capture.Windows.csproj" />
+    <ProjectReference Include="..\MacroSuite.Capture.Gdi\MacroSuite.Capture.Gdi.csproj" />
+    <ProjectReference Include="..\MacroSuite.Diagnostics\MacroSuite.Diagnostics.csproj" />
+    <ProjectReference Include="..\MacroSuite.FrameGrab\MacroSuite.FrameGrab.csproj" />
+    <ProjectReference Include="..\MacroSuite.InputTesting\MacroSuite.InputTesting.csproj" />
+    <ProjectReference Include="..\MacroSuite.Injector\MacroSuite.Injector.csproj" />
+  </ItemGroup>
+
+  <Target Name="BuildHookDll" BeforeTargets="Build" Condition="'$(SkipHookBuild)' != 'true'">
+    <MSBuild Projects="..\MacroSuite.HookDll\HookDll.vcxproj" Targets="Build"
+             Properties="Configuration=$(Configuration);Platform=x64" />
+  </Target>
+
+  <Target Name="CopyHookDll" AfterTargets="Build">
+    <ItemGroup>
+      <HookBin Include="..\MacroSuite.HookDll\x64\$(Configuration)\HookDll.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HookBin)" DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true" Condition="Exists('..\MacroSuite.HookDll\x64\$(Configuration)\HookDll.dll')" />
+  </Target>
+</Project>

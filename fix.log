@@ -1,0 +1,69 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261128144443
+Username: DESKTOP-4U9VDSU\User
+RunAs User: DESKTOP-4U9VDSU\User
+Configuration Name: 
+Machine: DESKTOP-4U9VDSU (Microsoft Windows NT 10.0.19045.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Process ID: 5480
+PSVersion: 5.1.19041.6456
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.19041.6456
+BuildVersion: 10.0.19041.6456
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\User\Desktop\fix.log
+=== 1/5 patch source ===
+=== 1/5 patch source ===
+=== 2/5 patch csproj (skip hook build when asked) ===
+=== 2/5 patch csproj (skip hook build when asked) ===
+=== 3/5 locate MSBuild + Windows SDK ===
+=== 3/5 locate MSBuild + Windows SDK ===
+MSBuild: C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe
+MSBuild: C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe
+Windows SDK: present
+Windows SDK: present
+MSVC tools: present
+MSVC tools: present
+=== 4/5 build HookDll ===
+=== 4/5 build HookDll ===
+
+C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Microsoft\VC\v180\Microsoft.CppBuild.targets(475,5): erro
+r MSB8020: The build tools for Visual Studio 2022 (Platform Toolset = 'v143') cannot be found. To build using the v143
+build tools, please install Visual Studio 2022 build tools.  Alternatively, you may upgrade to the current Visual Studi
+o tools by selecting the Project menu or right-click the solution, and then selecting "Retarget solution". [C:\Users\Us
+er\MacroSuite\src\MacroSuite.HookDll\HookDll.vcxproj]
+HookDll build: FAILED
+HookDll build: FAILED
+=== 5/5 build App ===
+=== 5/5 build App ===
+Restore complete (0.5s)
+  MacroSuite.Injector net8.0-windows succeeded (0.1s) → src\MacroSuite.Injector\bin\x64\Release\net8.0-windows\MacroSuit
+e.Injector.dll
+  MacroSuite.Capture.Abstractions net8.0-windows succeeded (3.0s) → src\MacroSuite.Capture.Abstractions\bin\x64\Release\
+net8.0-windows\MacroSuite.Capture.Abstractions.dll
+  MacroSuite.InputTesting net8.0-windows succeeded (0.1s) → src\MacroSuite.InputTesting\bin\x64\Release\net8.0-windows\M
+acroSuite.InputTesting.dll
+  MacroSuite.FrameGrab net8.0-windows succeeded (0.1s) → src\MacroSuite.FrameGrab\bin\x64\Release\net8.0-windows\MacroSu
+ite.FrameGrab.dll
+  MacroSuite.Capture.Gdi net8.0-windows succeeded (0.1s) → src\MacroSuite.Capture.Gdi\bin\x64\Release\net8.0-windows\Mac
+roSuite.Capture.Gdi.dll
+  MacroSuite.Contracts net8.0-windows succeeded (2.6s) → src\MacroSuite.Contracts\bin\x64\Release\net8.0-windows\MacroSu
+ite.Contracts.dll
+  MacroSuite.Capture.Windows net8.0-windows10.0.19041.0 succeeded (3.0s) → src\MacroSuite.Capture.Windows\bin\x64\Releas
+e\net8.0-windows10.0.19041.0\MacroSuite.Capture.Windows.dll
+  MacroSuite.Diagnostics net8.0-windows10.0.19041.0 failed with 1 error(s) (0.3s)
+    C:\Users\User\MacroSuite\src\MacroSuite.Diagnostics\DwmCapProbe.cs(66,13): error CS0019: Operator '&&' cannot be app
+lied to operands of type 'uint' and 'bool'
+
+Build failed with 1 error(s) in 8.4s
+build ล้มเหลว
+build ล้มเหลว
+**********************
+Windows PowerShell transcript end
+End time: 20261128144453
+**********************
