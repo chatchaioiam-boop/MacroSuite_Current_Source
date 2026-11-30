@@ -1,5 +1,4 @@
 using System.IO;
-using System.IO;
 using System.IO.Pipes;
 using MacroSuite.Injector;
 
