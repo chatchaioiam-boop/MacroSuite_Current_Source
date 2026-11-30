@@ -56,15 +56,4 @@
           Condition="!Exists('$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll') and Exists('$(OutDir)hooks\DmoHookPipe.dll')" />
   </Target>
 
-  <Target Name="BuildHookDll" BeforeTargets="Build" Condition="'$(SkipHookBuild)' != 'true'">
-    <MSBuild Projects="..\MacroSuite.HookDll\HookDll.vcxproj" Targets="Build"
-             Properties="Configuration=$(Configuration);Platform=x64" />
-  </Target>
-
-  <Target Name="CopyHookDll" AfterTargets="Build">
-    <ItemGroup>
-      <HookBin Include="..\MacroSuite.HookDll\x64\$(Configuration)\HookDll.dll" />
-    </ItemGroup>
-    <Copy SourceFiles="@(HookBin)" DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true" Condition="Exists('..\MacroSuite.HookDll\x64\$(Configuration)\HookDll.dll')" />
-  </Target>
 </Project>
