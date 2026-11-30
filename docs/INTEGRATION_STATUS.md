@@ -7,8 +7,10 @@ This is a source-review status, not a build or runtime test report.
 ## Changes committed on this branch
 
 - Restored the intended `src/MacroSuite.*` directory structure in the Git branch by adding project/source files at their solution-referenced paths. Root-level imported copies are retained for now; no files have been deleted.
-- Added a Windows GitHub Actions workflow to build the WPF app and managed project references with native HookDll build skipped, then run the Shared Frame Ring protocol harness. The workflow has not yet produced a verified run result.
+- Added a Windows GitHub Actions workflow to build the WPF app and managed project references with native HookDll build skipped, then run the Shared Frame Ring protocol harness. Latest run passed.
 - Added `tests/MacroSuite.FrameGrab.ProtocolTests` to check the 64-byte header offsets, empty initial state, exact payload length, rotating slot selection, duplicate-sequence suppression, and invalid-stride rejection.
+- Added a WebView2-based WPF MainWindow controller for window selection, DmoDiag/DwmCap, capture start/stop, MacroWorker start/stop, explicit ForegroundInputTest, and Shared Memory producer/reader controls. Hook readiness is shown as blocked rather than pretending it is installed.
+- Added `MacroSuiteCaptureProviderAdapter`: MacroWorker now receives BGR Mats from the unified push-based CaptureOrchestrator, while retaining its existing state machine and pull-based provider interface.
 
 - Added `docs/INTEGRATION_7_SYSTEMS.md` describing the target architecture and staged integration.
 - Added `docs/SHARED_FRAME_RING_PROTOCOL_V2.md` and changed `SharedFrameRing.cs` to protocol v2:
@@ -53,8 +55,8 @@ This is a source-review status, not a build or runtime test report.
 ## Blocking integration work still open
 
 1. **Repository layout:** the current tree has project files and source files at repository root, while `MacroSuite.sln` points to `src/MacroSuite.*` paths and project references point to sibling project directories. This layout must be normalized before a trustworthy solution build.
-2. **Main WPF shell:** the WebView2 package reference and asset-copy rule are now in the structured App project, but `MainWindow.xaml.cs` and `wwwroot/index.html` are still absent from the structured App source. The loading overlay therefore has no initialization/bridge and the UI is not yet functional.
-3. **MacroWorker integration:** the existing MacroWorker uses the legacy pull-based `IWindowCaptureProvider.Capture(hwnd)` returning OpenCvSharp Mat. MacroSuite CaptureOrchestrator is push-based `ICaptureProvider.StartAsync(..., ICaptureSink)`. No tested adapter currently joins these contracts. Preserve MacroWorker and state machine; implement and test an adapter rather than rewriting the worker.
+2. **Main WPF shell:** a WebView2 MainWindow code-behind and inline dashboard are now present. The dashboard wires window selection, diagnostics, capture, MacroWorker, input testing and FrameGrab. It compiles in CI but has not yet been launched on a desktop to verify WebView2 runtime behavior.
+3. **MacroWorker integration:** a pull adapter now copies BGRA FrameView data from CaptureOrchestrator into BGR OpenCvSharp Mats and is the default MacroWorker provider. The adapter and WPF controller compile in CI; actual DMO/template runtime behavior still requires a local test.
 4. **Hook installation:** NativeInjector currently loads a DLL only. It does not call the exported `MsHook_Install(pipeName)`; HookClient will not receive a pipe connection merely because LoadLibrary succeeded.
 5. **DMO architecture:** the confirmed DMO target is x86, while the current HookDll project is x64-only. The corrected injector deliberately rejects mismatched architectures. An x86 HookDll plus an x86 helper/controller boundary is required before DMO hook integration can be enabled.
 6. **Native hook lifecycle:** do not unload HookDll until `MsHook_Uninstall` has completed. DllMain must not perform complex trampoline teardown under Loader Lock.
