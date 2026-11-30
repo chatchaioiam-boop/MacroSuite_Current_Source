@@ -45,8 +45,10 @@ namespace {
                 capabilities.dwSize = sizeof(capabilities);
                 if (getCapabilities && SUCCEEDED(getCapabilities(self, &capabilities)) &&
                     (capabilities.dwDevType & 0xFFu) == DI8DEVTYPE_KEYBOARD) {
-                    std::lock_guard lock(g_deviceMutex);
-                    g_keyboards.insert(self);
+                    if (g_originalRelease) {
+                        std::lock_guard lock(g_deviceMutex);
+                        g_keyboards.insert(self);
+                    }
                     keyboard = true;
                 }
             }
@@ -81,7 +83,7 @@ namespace {
                 if (!g_originalRelease && MH_CreateHook(table[2], reinterpret_cast<void*>(&HookRelease), reinterpret_cast<void**>(&g_originalRelease)) == MH_OK) {
                     if (MH_EnableHook(table[2]) != MH_OK) { MH_RemoveHook(table[2]); g_originalRelease = nullptr; }
                 }
-                stateHookReady = g_originalGetDeviceState != nullptr;
+                stateHookReady = g_originalGetDeviceState != nullptr && g_originalRelease != nullptr;
             }
             if (stateHookReady) { std::lock_guard deviceLock(g_deviceMutex); g_keyboards.insert(*out); }
         }
