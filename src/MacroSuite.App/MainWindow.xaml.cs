@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -25,12 +27,15 @@ public partial class MainWindow : Window
     CancellationTokenSource? _readerCts;
     Task? _readerTask;
     GameWindowInfo? _selectedWindow;
+    readonly SemaphoreSlim _commands = new(1, 1);
+    bool _shutdownStarted;
+    bool _allowClose;
 
     public MainWindow()
     {
         InitializeComponent();
         Loaded += OnLoaded;
-        Closed += OnClosed;
+        Closing += OnClosing;
         _capture.StatusChanged += (_, message) => Send("log", message);
     }
 
@@ -40,7 +45,7 @@ public partial class MainWindow : Window
         {
             await Web.EnsureCoreWebView2Async();
             Web.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
-            Web.NavigateToString(DashboardHtml);
+            Web.CoreWebView2.NavigateToString(DashboardHtml);
             LoadingOverlay.Visibility = Visibility.Collapsed;
             Send("status", "MacroSuite ready");
             RefreshWindows();
@@ -64,6 +69,7 @@ public partial class MainWindow : Window
 
     async Task HandleCommandAsync(JsonElement root)
     {
+        await _commands.WaitAsync();
         try
         {
             string command = ReadString(root, "command");
@@ -109,6 +115,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { Send("status", "Operation cancelled"); }
         catch (Exception ex) { Send("error", ex.Message); }
+        finally { _commands.Release(); }
     }
 
     void RefreshWindows()
@@ -185,11 +192,14 @@ public partial class MainWindow : Window
     async Task StopCaptureAsync()
     {
         _captureCts?.Cancel();
-        await _capture.StopAsync();
-        _captureCts?.Dispose();
-        _captureCts = null;
-        _frameProducer?.Dispose();
-        _frameProducer = null;
+        try { await _capture.StopAsync(); }
+        finally
+        {
+            _captureCts?.Dispose();
+            _captureCts = null;
+            _frameProducer?.Dispose();
+            _frameProducer = null;
+        }
         Send("status", "Capture stopped");
     }
 
@@ -242,14 +252,18 @@ public partial class MainWindow : Window
     async Task StopMacroAsync()
     {
         _macroCts?.Cancel();
-        if (_macroTask is not null)
+        try
         {
-            try { await _macroTask; }
-            catch (OperationCanceledException) { }
+            if (_macroTask is not null) await _macroTask;
         }
-        _macroTask = null;
-        _macroCts?.Dispose();
-        _macroCts = null;
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Send("error", "Macro stopped with error: " + ex.Message); }
+        finally
+        {
+            _macroTask = null;
+            _macroCts?.Dispose();
+            _macroCts = null;
+        }
         Send("status", "Macro stopped");
     }
 
@@ -294,6 +308,7 @@ public partial class MainWindow : Window
         {
             try { await _readerTask; }
             catch (OperationCanceledException) { }
+            catch (Exception ex) { Send("error", "FrameGrab Reader stopped: " + ex.Message); }
         }
         _readerTask = null;
         _readerCts?.Dispose();
@@ -309,8 +324,13 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() => Send(type, data)));
             return;
         }
-        if (Web.CoreWebView2 is null) return;
-        Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data }, JsonOptions));
+        try
+        {
+            if (Web.CoreWebView2 is null) return;
+            Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data }, JsonOptions));
+        }
+        catch (InvalidOperationException) { }
+        catch (ObjectDisposedException) { }
     }
 
     static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -327,12 +347,19 @@ public partial class MainWindow : Window
     static double ReadDouble(JsonElement root, string name, double fallback) =>
         root.TryGetProperty(name, out var value) && value.TryGetDouble(out double result) ? result : fallback;
 
-    async void OnClosed(object? sender, EventArgs e)
+    async void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (_allowClose) return;
+        e.Cancel = true;
+        if (_shutdownStarted) return;
+        _shutdownStarted = true;
+
         try { await StopMacroAsync(); } catch { }
         try { await StopCaptureAsync(); } catch { }
         try { await DisconnectFrameReaderAsync(); } catch { }
         try { await _capture.DisposeAsync(); } catch { }
+        _allowClose = true;
+        Close();
     }
 
     sealed class FrameCounterSink : ICaptureSink
