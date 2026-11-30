@@ -41,7 +41,8 @@
   <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset Condition="'$(MacroSuitePlatformToolset)' == ''">v145</PlatformToolset>
+    <PlatformToolset Condition="'$(MacroSuitePlatformToolset)' != ''">$(MacroSuitePlatformToolset)</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -83,11 +84,11 @@
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="dllmain.cpp" />
+    <ClCompile Include="dllmain.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="InputOverlay.cpp" />
-    <ClCompile Include="DinputHook.cpp" />
+    <ClCompile Include="DinputHook.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="RawInputHook.cpp" />
-    <ClCompile Include="HookPipeServer.cpp" />
+    <ClCompile Include="HookPipeServer.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
   </ItemGroup>
 
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
