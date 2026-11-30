@@ -115,6 +115,9 @@ internal static class Program
         IntPtr _remoteDll;
         bool _initialized;
         bool _unloaded;
+        bool _initializationMayStillBeRunning;
+        bool _shutdownMayStillBeRunning;
+        bool _freeLibraryMayStillBeRunning;
 
         public RemoteProcess(int pid)
         {
@@ -146,6 +149,7 @@ internal static class Program
             IntPtr remotePath = VirtualAllocEx(_process, IntPtr.Zero, (IntPtr)path.Length,
                 MemCommitReserve, PageReadWrite);
             if (remotePath == IntPtr.Zero) throw Win32("VirtualAllocEx");
+            bool remoteThreadMayReadPath = false;
             try
             {
                 if (!WriteProcessMemory(_process, remotePath, path, (UIntPtr)path.Length, out UIntPtr written) ||
@@ -153,11 +157,30 @@ internal static class Program
                     throw Win32("WriteProcessMemory");
 
                 IntPtr loadLibrary = GetRemoteSystemProc("kernelbase.dll", "LoadLibraryW");
-                uint module = CallRemote(loadLibrary, remotePath, "LoadLibraryW");
+                IntPtr thread = CreateRemoteThread(_process, IntPtr.Zero, IntPtr.Zero, loadLibrary, remotePath, 0, out _);
+                if (thread == IntPtr.Zero) throw Win32("CreateRemoteThread(LoadLibraryW)");
+                remoteThreadMayReadPath = true;
+                uint module;
+                try
+                {
+                    uint wait = WaitForSingleObject(thread, 10000);
+                    if (wait != WaitObject0)
+                        throw new TimeoutException($"LoadLibraryW remote thread wait returned 0x{wait:X8}; remote path retained");
+                    remoteThreadMayReadPath = false;
+                    if (!GetExitCodeThread(thread, out module))
+                        throw Win32("GetExitCodeThread(LoadLibraryW)");
+                }
+                finally { CloseHandle(thread); }
+
                 if (module == 0) throw new InvalidOperationException("Remote LoadLibraryW returned NULL");
                 _remoteDll = new IntPtr(unchecked((int)module));
             }
-            finally { VirtualFreeEx(_process, remotePath, IntPtr.Zero, MemRelease); }
+            finally
+            {
+                // A timed-out remote LoadLibraryW may still be reading this buffer.
+                if (!remoteThreadMayReadPath)
+                    VirtualFreeEx(_process, remotePath, IntPtr.Zero, MemRelease);
+            }
 
             IntPtr localDll = LoadLibraryW(dllPath);
             if (localDll == IntPtr.Zero) throw Win32("LoadLibraryW(local)");
@@ -167,7 +190,9 @@ internal static class Program
                 if (localInit == IntPtr.Zero) throw Win32("GetProcAddress(DmoHookInitialize)");
                 int rva = checked(localInit.ToInt32() - localDll.ToInt32());
                 IntPtr remoteInit = new(unchecked(_remoteDll.ToInt32() + rva));
+                _initializationMayStillBeRunning = true;
                 uint result = CallRemote(remoteInit, IntPtr.Zero, "DmoHookInitialize");
+                _initializationMayStillBeRunning = false;
                 if (result == 0) throw new InvalidOperationException("DmoHookInitialize returned FALSE");
                 _initialized = true;
             }
@@ -177,6 +202,9 @@ internal static class Program
         public void ShutdownAndUnload()
         {
             if (_unloaded || _remoteDll == IntPtr.Zero) return;
+            if (_initializationMayStillBeRunning || _shutdownMayStillBeRunning || _freeLibraryMayStillBeRunning)
+                throw new InvalidOperationException("A remote hook lifecycle call may still be executing; the DLL is deliberately kept loaded");
+
             if (_initialized)
             {
                 IntPtr localDll = LoadLibraryW(_remoteDllPathForExport ?? throw new InvalidOperationException("Missing DLL path"));
@@ -186,15 +214,20 @@ internal static class Program
                     if (localShutdown == IntPtr.Zero) throw Win32("GetProcAddress(DmoHookShutdown)");
                     int rva = checked(localShutdown.ToInt32() - localDll.ToInt32());
                     IntPtr remoteShutdown = new(unchecked(_remoteDll.ToInt32() + rva));
+                    _shutdownMayStillBeRunning = true;
                     uint result = CallRemote(remoteShutdown, IntPtr.Zero, "DmoHookShutdown");
+                    _shutdownMayStillBeRunning = false;
                     if (result == 0)
                         throw new InvalidOperationException("DmoHookShutdown failed; DLL kept loaded to avoid unloading active hooks");
+                    _initialized = false;
                 }
                 finally { FreeLibrary(localDll); }
             }
 
             IntPtr freeLibrary = GetRemoteSystemProc("kernelbase.dll", "FreeLibrary");
+            _freeLibraryMayStillBeRunning = true;
             uint freed = CallRemote(freeLibrary, _remoteDll, "FreeLibrary");
+            _freeLibraryMayStillBeRunning = false;
             if (freed == 0) throw new InvalidOperationException("Remote FreeLibrary returned FALSE");
             _remoteDll = IntPtr.Zero;
             _unloaded = true;
@@ -274,8 +307,8 @@ internal static class Program
         public IntPtr BaseAddress;
         public uint BaseSize;
         public IntPtr ModuleHandle;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Module;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ExePath;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string? Module;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string? ExePath;
     }
 
     static Exception Win32(string operation) =>
@@ -294,7 +327,6 @@ internal static class Program
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool FreeLibrary(IntPtr module);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr GetModuleHandleW(string moduleName);
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)] static extern IntPtr GetProcAddress(IntPtr module, string procName);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetModuleFileNameW(IntPtr module, StringBuilder fileName, int size);
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
     [DllImport("kernel32.dll", EntryPoint = "Module32FirstW", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool Module32FirstW(IntPtr snapshot, ref ModuleEntry entry);
     [DllImport("kernel32.dll", EntryPoint = "Module32NextW", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool Module32NextW(IntPtr snapshot, ref ModuleEntry entry);
