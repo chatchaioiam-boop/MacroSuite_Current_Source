@@ -60,7 +60,10 @@ public sealed class MacroWorker
         finally
         {
             if (_ownsCaptureProvider && _captureProvider is IDisposable captureDisposable)
-                captureDisposable.Dispose();
+            {
+                try { captureDisposable.Dispose(); }
+                catch (Exception ex) { _log("Capture provider shutdown warning: " + ex.Message); }
+            }
             if (_ownsInputProvider && _inputProvider is IDisposable inputDisposable)
             {
                 try { inputDisposable.Dispose(); }
