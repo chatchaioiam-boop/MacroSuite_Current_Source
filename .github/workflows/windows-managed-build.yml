@@ -1,0 +1,22 @@
+name: Windows managed build
+
+on:
+  push:
+    branches:
+      - integration/7-systems-unification
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-managed:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore MacroSuite WPF application and managed modules
+        run: dotnet restore src/MacroSuite.App/MacroSuite.App.csproj -p:Platform=x64
+      - name: Build managed application and referenced modules
+        run: dotnet build src/MacroSuite.App/MacroSuite.App.csproj --no-restore --configuration Release -p:Platform=x64 -p:SkipHookBuild=true
