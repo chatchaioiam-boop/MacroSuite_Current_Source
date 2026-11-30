@@ -141,6 +141,7 @@ internal static class Program
 
         public void LoadAndInitialize(string dllPath)
         {
+            _remoteDllPathForExport = dllPath;
             byte[] path = Encoding.Unicode.GetBytes(dllPath + "\0");
             IntPtr remotePath = VirtualAllocEx(_process, IntPtr.Zero, (IntPtr)path.Length,
                 MemCommitReserve, PageReadWrite);
