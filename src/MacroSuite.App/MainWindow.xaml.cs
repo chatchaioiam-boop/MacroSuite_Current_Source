@@ -486,7 +486,7 @@ main{min-width:0;padding:28px clamp(18px,3vw,42px) 40px}.topbar{display:flex;ali
 .panel p{margin:0 0 12px}.row{display:flex;gap:9px;align-items:center}.row>*{flex:1;min-width:0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}.status{padding:12px 15px;background:#0d1c2c;border:1px solid #24445a;border-radius:10px;color:#bde9e7;font-size:12px;margin-bottom:18px;line-height:1.5}
 pre{white-space:pre-wrap;overflow:auto;max-height:280px;background:#081321;border:1px solid #1c3048;padding:12px;border-radius:9px;font-size:11px;color:#b7cbe1;line-height:1.55;margin:8px 0 0}
 #hookReadiness{display:none;margin-top:12px;padding:13px;border:1px solid #28516a;background:#0b1b2b;border-radius:9px;font-size:12px;line-height:1.7;overflow-wrap:anywhere}#hookReadiness.show{display:block}.good{color:var(--teal)}.bad{color:var(--danger)}
-.full{grid-column:1/-1}.section-note{font-size:11px;color:#7893b2;margin-top:9px;line-height:1.6}
+.preview-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.preview-heading h2{margin-bottom:5px}.preview-status{font-size:10px;letter-spacing:1.3px;color:var(--muted);white-space:nowrap}.preview-status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#60748c;margin-right:7px}.preview-status.live{color:var(--teal)}.preview-status.live i{background:var(--teal);box-shadow:0 0 12px #42dfc1}.preview-stage{min-height:250px;max-height:560px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#050a12;border:1px solid #263d57;border-radius:10px}.preview-stage img{display:none;max-width:100%;max-height:540px;object-fit:contain}.preview-stage img.ready{display:block}.preview-stage #previewPlaceholder{padding:24px;text-align:center;color:#829bb7;font-size:13px}.preview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}.preview-metrics>div{background:#0a1727;border:1px solid #20364e;border-radius:9px;padding:10px;min-width:0}.preview-metrics small{display:block;color:#829bb7;font-size:10px}.preview-metrics strong{display:block;margin-top:5px;font-size:14px;color:#dcecff;overflow-wrap:anywhere}@media(max-width:620px){.preview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.preview-heading{align-items:flex-start;flex-direction:column}}\n.full{grid-column:1/-1}.section-note{font-size:11px;color:#7893b2;margin-top:9px;line-height:1.6}
 @media(max-width:900px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:20px 9px}.brand{justify-content:center;padding:0}.brand-copy,.nav-label,.nav button .nav-text,.sidebar-foot{display:none}.nav button{justify-content:center;padding:13px}.nav button .ico{font-size:17px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.app{display:block}.sidebar{position:sticky;top:0;z-index:4;flex-direction:row;align-items:center;padding:8px;border-right:0;border-bottom:1px solid var(--line)}.brand{display:none}.nav{display:flex;justify-content:space-around;width:100%;gap:2px}.nav button{padding:10px 8px}.nav button .nav-text{display:none}main{padding:20px 13px}.topbar{align-items:flex-start}.grid{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:12px}.hero{padding:20px}.top-actions{display:none}}
 </style></head><body>
@@ -524,11 +524,25 @@ pre{white-space:pre-wrap;overflow:auto;max-height:280px;background:#081321;borde
   <div class="panel"><h2>Environment Diagnostics</h2><p class="hint">ตรวจสอบความพร้อมของระบบจับภาพและ Desktop Composition</p><button class="secondary" onclick="send('diagnostics')">Run DmoDiag + DwmCap</button><pre id="diagnostics">ยังไม่มีผล Diagnostics</pre></div>
  </section>
  <section class="view" id="view-vision">
-  <div class="grid"><div class="panel"><h2>Background Capture</h2><label>Capture FPS</label><input id="fps" type="number" value="30" min="1" max="120">
-  <label>Shared Memory Producer name (ไม่บังคับ)</label><input id="producer" placeholder="MacroSuite.FrameGrab.1234">
-  <div class="actions"><button onclick="send('startCapture',{fps:+val('fps'),producerName:val('producer')})">Start Capture</button><button class="warn" onclick="send('stopCapture')">Stop Capture</button></div>
-  <div id="frames" class="section-note">Frames: 0</div></div>
-  <div class="panel"><h2>Capture Pipeline</h2><div class="hint">Primary: Windows Graphics Capture (WGC)</div><div class="hint">Fallback: GDI BitBlt</div><div class="hint">Diagnostics: DmoDiag / DwmCap</div><div class="hint">Frame validation: first-frame and quality checks</div></div></div>
+  <div class="panel">
+   <div class="preview-heading"><div><h2>Live Capture Preview</h2><div class="hint">ภาพล่าสุดจาก Capture Provider · จำกัดการส่ง WebView2 สูงสุด 5 FPS</div></div><span class="preview-status" id="previewState"><i id="previewDot"></i> STOPPED</span></div>
+   <div class="preview-stage"><img id="capturePreview" alt="Live game capture preview"><div id="previewPlaceholder">ยังไม่มี Frame — เลือกหน้าต่างเกมแล้วกด Start Capture</div></div>
+   <div class="preview-metrics">
+    <div><small>Resolution</small><strong id="previewResolution">—</strong></div>
+    <div><small>Capture FPS จริง</small><strong id="captureFps">—</strong></div>
+    <div><small>Backend</small><strong id="previewBackend">—</strong></div>
+    <div><small>Latest Frame</small><strong id="latestFrame">—</strong></div>
+   </div>
+   <div class="section-note" id="previewError">Frame status: waiting</div>
+  </div>
+  <div class="grid">
+   <div class="panel"><h2>Capture Controls</h2><label>Target Capture FPS</label><input id="fps" type="number" value="30" min="1" max="120">
+    <label>Shared Memory Producer (optional)</label><input id="producer" placeholder="MacroSuite.FrameGrab.1234">
+    <div class="actions"><button id="startCaptureButton" onclick="send('startCapture',{fps:+val('fps'),producerName:val('producer')})">Start Capture</button><button id="stopCaptureButton" class="warn" onclick="send('stopCapture')">Stop Capture</button></div>
+    <div id="frames" class="section-note">Frames received: 0</div>
+   </div>
+   <div class="panel"><h2>Capture Pipeline</h2><div class="hint">Primary: Windows Graphics Capture Provider (WGC)</div><div class="hint">Fallback: GDI BitBlt Provider when appropriate</div><div class="hint">Diagnostics: DmoDiag + DwmCap</div><div class="hint">FrameGrab: optional Shared Memory Producer</div><div class="hint">Preview: latest frame only · JPEG quality 65 · max width 960 px · max 5 FPS</div></div>
+  </div>
  </section>
  <section class="view" id="view-macro">
   <div class="panel"><h2>Macro Controller</h2><div class="grid">
@@ -561,6 +575,10 @@ window.chrome.webview.addEventListener('message',e=>{
  if(m.type==='selected'){document.getElementById('selected').textContent=d.title+' | '+d.className+' | PID '+d.processId+' | '+d.hwnd;document.getElementById('dashTarget').textContent=d.title;document.getElementById('dashPid').textContent='PID '+d.processId+' · '+d.hwnd;}
  if(m.type==='diagnostics')document.getElementById('diagnostics').textContent=JSON.stringify(d,null,2);
  if(m.type==='frames'){document.getElementById('frames').textContent='Frames received: '+d;document.getElementById('dashFrames').textContent='Frames: '+d;}
+ if(m.type==='captureState'){const state=document.getElementById('previewState');state.classList.toggle('live',!!d.running);state.innerHTML='<i id="previewDot"></i> '+(d.running?'CAPTURING':'STOPPED');document.getElementById('previewBackend').textContent=d.backend||'—';document.getElementById('dashCapture').textContent=d.running?(d.backend||'Running'):'Stopped';if(!d.running){document.getElementById('captureFps').textContent='—';document.getElementById('previewError').textContent='Capture stopped';}}
+ if(m.type==='previewFrame'){const img=document.getElementById('capturePreview');img.src=d.image;img.classList.add('ready');document.getElementById('previewPlaceholder').style.display='none';document.getElementById('previewState').classList.add('live');document.getElementById('previewState').innerHTML='<i></i> LIVE';document.getElementById('previewResolution').textContent=d.width+' × '+d.height;document.getElementById('captureFps').textContent=d.captureFps+' FPS';document.getElementById('previewBackend').textContent=d.backend||'—';document.getElementById('latestFrame').textContent='#'+d.frameId+' · '+d.timestamp;document.getElementById('frames').textContent='Frames received: '+d.totalFrames;document.getElementById('dashCapture').textContent=d.backend||'Running';document.getElementById('dashFrames').textContent='Frames: '+d.totalFrames;document.getElementById('previewError').textContent='Latest frame received at '+d.timestamp+' · Preview delivery ≤ 5 FPS';}
+ if(m.type==='previewError'){document.getElementById('previewError').textContent='Preview error: '+d;log('Preview error: '+d);}
+
  if(m.type==='status'&&String(d).includes('Capture started'))document.getElementById('dashCapture').textContent='Running';
  if(m.type==='status'&&String(d).includes('Capture stopped'))document.getElementById('dashCapture').textContent='Stopped';
  if(m.type==='macroStatus'){document.getElementById('macro').textContent=JSON.stringify(d);document.getElementById('dashMacro').textContent=d.state||"Running";}
