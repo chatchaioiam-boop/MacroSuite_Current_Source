@@ -3,7 +3,7 @@
 #include "DinputHook.h"
 #include "InputOverlay.h"
 
-extern "C" __declspec(dllexport) BOOL WINAPI DmoHookInitialize() {
+extern "C" __declspec(dllexport) BOOL WINAPI DmoHookInitialize(LPVOID) {
     InputOverlay::Init();
     if (!DinputHook::Install()) return FALSE;
     if (!HookPipeServer::Start(GetCurrentProcessId())) {
@@ -13,7 +13,7 @@ extern "C" __declspec(dllexport) BOOL WINAPI DmoHookInitialize() {
     return TRUE;
 }
 
-extern "C" __declspec(dllexport) DWORD WINAPI DmoHookShutdown() {
+extern "C" __declspec(dllexport) DWORD WINAPI DmoHookShutdown(LPVOID) {
     HookPipeServer::Stop();
     return DinputHook::Remove() ? 1u : 0u;
 }
