@@ -25,10 +25,10 @@
     <ProjectReference Include="..\MacroSuite.Diagnostics\MacroSuite.Diagnostics.csproj" />
     <ProjectReference Include="..\MacroSuite.FrameGrab\MacroSuite.FrameGrab.csproj" />
     <ProjectReference Include="..\MacroSuite.InputTesting\MacroSuite.InputTesting.csproj" />
-    <ProjectReference Include="..\MacroSuite.Injector\MacroSuite.Injector.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Remove="Services\HookClient.cs" />
     <Content Include="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
