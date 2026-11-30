@@ -194,7 +194,7 @@ internal static class Program
                 finally { CloseHandle(thread); }
 
                 if (module == 0) throw new InvalidOperationException("Remote LoadLibraryW returned NULL");
-                _remoteDll = new IntPtr(unchecked((int)module));
+                _remoteDll = FindRemoteModule(Path.GetFileName(dllPath));
             }
             finally
             {
