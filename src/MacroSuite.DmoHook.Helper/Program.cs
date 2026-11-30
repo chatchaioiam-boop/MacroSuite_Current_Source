@@ -44,6 +44,9 @@ internal static class Program
             return 13;
         }
 
+        try { EnsureX86Dll(dllPath); }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR Hook DLL architecture: " + ex.Message); return 14; }
+
         try
         {
             using var process = new RemoteProcess(pid);
@@ -95,6 +98,24 @@ internal static class Program
             Console.Error.WriteLine("ERROR " + ex);
             return 1;
         }
+    }
+
+    static void EnsureX86Dll(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var reader = new BinaryReader(stream);
+        if (reader.ReadUInt16() != 0x5A4D)
+            throw new InvalidDataException("missing MZ signature");
+        stream.Position = 0x3C;
+        int peOffset = reader.ReadInt32();
+        if (peOffset < 0x40 || peOffset > stream.Length - 6)
+            throw new InvalidDataException("invalid PE header offset");
+        stream.Position = peOffset;
+        if (reader.ReadUInt32() != 0x00004550)
+            throw new InvalidDataException("missing PE signature");
+        ushort machine = reader.ReadUInt16();
+        if (machine != MachineI386)
+            throw new BadImageFormatException($"expected I386 (0x{MachineI386:X4}), found 0x{machine:X4}");
     }
 
     static bool IsAllowedCommand(string command)
