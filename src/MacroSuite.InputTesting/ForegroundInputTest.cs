@@ -3,9 +3,19 @@ using System.Runtime.InteropServices;
 
 namespace MacroSuite.InputTesting;
 
-public enum InputPath { SendInput, PostMessage, SendMessage }
+public enum InputPath { SendInput, PostMessage, SendMessage, ProcessAccess }
 
-public sealed record InputProbeResult(InputPath Path, bool Delivered, double LatencyMs, string? Note);
+/// <summary>
+/// Accepted means the Windows API accepted/queued the operation.
+/// Observed is only true when a documented observable result exists; null means
+/// game-side delivery was not measured.
+/// </summary>
+public sealed record InputProbeResult(
+    InputPath Path,
+    bool Accepted,
+    bool? Observed,
+    double LatencyMs,
+    string? Note);
 
 public sealed class ForegroundInputTest
 {
@@ -19,7 +29,7 @@ public sealed class ForegroundInputTest
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern bool ClientToScreen(nint h, ref POINT p);
     [DllImport("user32.dll")] static extern int GetWindowLong(nint h, int i);
-    [DllImport("user32.dll")] static extern nint OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern nint OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
 
     const uint WM_MOUSEMOVE = 0x0200;
@@ -35,47 +45,56 @@ public sealed class ForegroundInputTest
 
         if (!IsWindow(hwnd))
         {
-            results.Add(new(InputPath.SendInput, false, 0, "HWND ไม่ถูกต้อง"));
+            results.Add(new(InputPath.SendInput, false, null, 0, "HWND ไม่ถูกต้อง"));
             return results;
         }
 
-        GetWindowRect(hwnd, out var rc);
+        ct.ThrowIfCancellationRequested();
+        if (!GetWindowRect(hwnd, out var rc))
+        {
+            results.Add(new(InputPath.SendInput, false, null, 0, "GetWindowRect ล้มเหลว"));
+            return results;
+        }
+
         int cx = (rc.L + rc.R) / 2, cy = (rc.T + rc.B) / 2;
         var origin = new POINT { X = 0, Y = 0 };
-        ClientToScreen(hwnd, ref origin);
+        bool hasOrigin = ClientToScreen(hwnd, ref origin);
 
         var sw = Stopwatch.StartNew();
         bool posted = PostMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
         sw.Stop();
-        results.Add(new(InputPath.PostMessage, posted, sw.Elapsed.TotalMilliseconds,
-            posted ? null : "คิวข้อความปฏิเสธ"));
+        results.Add(new(InputPath.PostMessage, posted, null, sw.Elapsed.TotalMilliseconds,
+            posted ? "API ยอมรับข้อความเข้าคิว; ยังไม่ได้สังเกตการประมวลผลฝั่งเกม" : "PostMessage ปฏิเสธข้อความ"));
 
+        ct.ThrowIfCancellationRequested();
         sw.Restart();
-        SendMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
+        _ = SendMessage(hwnd, WM_MOUSEMOVE, 0, MakeLParam(8, 8));
         sw.Stop();
-        results.Add(new(InputPath.SendMessage, true, sw.Elapsed.TotalMilliseconds,
-            "latency นี้คือเวลาที่เป้าประมวลผลจริง"));
+        results.Add(new(InputPath.SendMessage, true, true, sw.Elapsed.TotalMilliseconds,
+            "WndProc ของหน้าต่างตอบกลับแล้ว; ไม่ได้ยืนยันว่า logic ภายในเกมนำ input ไปใช้"));
 
+        ct.ThrowIfCancellationRequested();
         bool fgOk = GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd);
         if (!fgOk)
         {
-            results.Add(new(InputPath.SendInput, false, 0,
+            results.Add(new(InputPath.SendInput, false, null, 0,
                 "ตั้ง foreground ไม่ได้ (Foreground Lock) — ต้องมี input จริง 1 ครั้งก่อน"));
         }
         else if ((GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0)
         {
-            results.Add(new(InputPath.SendInput, false, 0, "หน้าต่าง click-through (WS_EX_TRANSPARENT)"));
+            results.Add(new(InputPath.SendInput, false, null, 0, "หน้าต่าง click-through (WS_EX_TRANSPARENT)"));
         }
         else
         {
             sw.Restart();
-            SetCursorPos(cx, cy);
             InputBuilder.MouseMoveAbs(cx, cy);
-            InputBuilder.Flush(DeliveryMode.SendInput, hwnd);
+            bool accepted = InputBuilder.Flush(DeliveryMode.SendInput, hwnd);
             sw.Stop();
-            results.Add(new(InputPath.SendInput, true, sw.Elapsed.TotalMilliseconds,
-                "ต้องวัดซ้ำด้วยการเฝ้า cursor จริงเพื่อยืนยัน"));
-            SetCursorPos(origin.X, origin.Y);
+            results.Add(new(InputPath.SendInput, accepted, null, sw.Elapsed.TotalMilliseconds,
+                accepted
+                    ? "SendInput ยอมรับ event ครบ; ยังไม่ได้สังเกตผลที่เกมได้รับ"
+                    : "SendInput ยอมรับ event ไม่ครบ"));
+            if (hasOrigin) SetCursorPos(origin.X, origin.Y);
         }
 
         GetWindowThreadProcessId(hwnd, out uint pid);
@@ -83,12 +102,14 @@ public sealed class ForegroundInputTest
         if (proc != 0)
         {
             CloseHandle(proc);
-            results.Add(new(InputPath.SendInput, true, 0, "อ่าน process เป้าได้ (integrity ไม่บล็อก)"));
+            results.Add(new(InputPath.ProcessAccess, true, null, 0,
+                "เปิด process ด้วย QUERY_LIMITED_INFORMATION ได้; ไม่ใช่หลักฐานการส่ง input"));
         }
-        else results.Add(new(InputPath.SendInput, false, 0,
+        else results.Add(new(InputPath.ProcessAccess, false, null, 0,
             "OpenProcess ถูกปฏิเสธ — เป้าอาจสูงกว่า integrity, ต้องรัน elevated"));
 
         await Task.Yield();
+        ct.ThrowIfCancellationRequested();
         return results;
     }
 
