@@ -39,7 +39,7 @@ public sealed class HookBridge : IDisposable
             uint vk = ToVirtualKey(key);
             uint mapped = MapVirtualKeyW(vk, 0x4);
             uint scan = mapped & 0xFF;
-            uint extended = (mapped >> 8) == 0xE0 ? 1u : 0u;
+            uint extended = ((mapped >> 8) == 0xE0 || (mapped >> 8) == 0xE1) ? 1u : 0u;
             bool downAttempted = false;
             try
             {
