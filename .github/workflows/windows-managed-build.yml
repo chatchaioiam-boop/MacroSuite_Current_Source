@@ -55,9 +55,9 @@ jobs:
           if (!$library) { throw "minhook.x32.lib missing from vcpkg installed/package trees" }
           Write-Host "MinHook header: $($header.FullName)"
           Write-Host "MinHook library: $($library.FullName)"
-          $env:INCLUDE = "$($header.Directory.FullName);$env:INCLUDE"
-          $env:LIB = "$($library.Directory.FullName);$env:LIB"
-          msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" /v:minimal
+          $minHookInclude = $header.Directory.FullName
+          $minHookLib = $library.Directory.FullName
+          msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" "/p:MacroSuiteMinHookIncludeDir=$minHookInclude" "/p:MacroSuiteMinHookLibDir=$minHookLib" /v:minimal
       - name: Verify x86 Hook architecture and exports
         shell: pwsh
         run: |
