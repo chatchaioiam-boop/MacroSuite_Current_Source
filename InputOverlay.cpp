@@ -2,12 +2,14 @@
 #include "InputOverlay.h"
 
 std::array<std::atomic<bool>, 256> InputOverlay::s_keys{};
+std::array<std::atomic<bool>, 256> InputOverlay::s_scanCodes{};
 std::array<std::atomic<bool>, 5> InputOverlay::s_mouse{};
 static std::mutex g_mouseLock;
 
 void InputOverlay::Init()
 {
     for (auto& k : s_keys) k = false;
+    for (auto& k : s_scanCodes) k = false;
     for (auto& m : s_mouse) m = false;
 }
 
@@ -21,9 +23,20 @@ bool InputOverlay::IsKeyDown(unsigned vk)
     return vk < s_keys.size() && s_keys[vk].load();
 }
 
+void InputOverlay::SetScanCode(unsigned scanCode, bool down)
+{
+    if (scanCode < s_scanCodes.size()) s_scanCodes[scanCode] = down;
+}
+
+bool InputOverlay::IsScanCodeDown(unsigned scanCode)
+{
+    return scanCode < s_scanCodes.size() && s_scanCodes[scanCode].load();
+}
+
 void InputOverlay::ReleaseAll()
 {
     for (auto& k : s_keys) k = false;
+    for (auto& k : s_scanCodes) k = false;
     for (auto& m : s_mouse) m = false;
 }
 
