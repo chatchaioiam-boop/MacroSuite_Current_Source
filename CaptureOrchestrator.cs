@@ -127,6 +127,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+        catch (Exception ex) { StatusChanged?.Invoke(this, "Capture recovery error: " + ex.Message); }
     }
 
     public async Task StopAsync()
