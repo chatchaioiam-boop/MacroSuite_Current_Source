@@ -117,7 +117,7 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
                 {
                     var source = BitmapSource.Create(
                         frame.Width, frame.Height, 96, 96,
-                        PixelFormats.Bgr32, null, frame.Pixels, frame.Stride);
+                        PixelFormats.Bgra32, null, frame.Pixels, frame.Stride);
                     BitmapSource image = source;
                     if (frame.Width > MaxPreviewWidth)
                     {
