@@ -210,6 +210,8 @@ public partial class MainWindow : Window
     void StartMacro(JsonElement root)
     {
         var window = RequireSelected();
+        if (_capture.ActiveBackend is not null || _captureCts is not null)
+            throw new InvalidOperationException("หยุด Capture test ก่อนเริ่ม Macro เพื่อไม่ให้เปิด capture ซ้ำ");
         if (_macroTask is { IsCompleted: false })
             throw new InvalidOperationException("Macro กำลังทำงานอยู่");
 
