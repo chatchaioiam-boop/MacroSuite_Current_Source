@@ -46,14 +46,15 @@ public sealed class PreviewSink : ICaptureSink, IDisposable
     public void OnFrame(in FrameView frame)
     {
         if (Volatile.Read(ref _disposed) != 0 || frame.Data == 0 ||
-            frame.Width <= 0 || frame.Height <= 0 || frame.Stride < checked(frame.Width * 4))
+            frame.Width <= 0 || frame.Height <= 0 || frame.Stride <= 0)
             return;
 
-        int bytes;
+        int bytes, minimumStride;
         try
         {
+            minimumStride = checked(frame.Width * 4);
             bytes = checked(frame.Stride * frame.Height);
-            if (bytes <= 0 || bytes > MaxFrameBytes) return;
+            if (frame.Stride < minimumStride || bytes <= 0 || bytes > MaxFrameBytes) return;
         }
         catch (OverflowException) { return; }
 
