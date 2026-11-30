@@ -24,6 +24,8 @@ This document distinguishes source integration, CI evidence, and desktop/runtime
 - The helper keeps remote path memory allocated if remote LoadLibrary times out and deliberately avoids unloading the DLL while a remote lifecycle call may still be executing.
 - DirectInput uses scan-code indices, not VK indices. The native overlay now tracks both independently.
 - The x86 Hook is opt-in. Window Message remains the default until real DMO input tests pass.
+- DmoHookInitialize primes a temporary system-keyboard device to install the shared GetDeviceState hook. The hook also identifies keyboard devices lazily through GetDeviceInfo, so it can attempt to cover an already-created DMO keyboard device when the implementation shares the same DirectInput vtable function. This behavior still requires a live DMO test.
+- RawInputHook remains compiled as source but is not installed by DmoHookInitialize; only the DirectInput path is currently active.
 - The legacy x64 HookDll / MsHook_Install path is not the DMO x86 path and is not reported as active.
 
 ## Source changes already committed
@@ -50,7 +52,7 @@ This document distinguishes source integration, CI evidence, and desktop/runtime
 1. **CI** — Latest commit must pass all three jobs: managed build + FrameGrab tests, Win32 Hook DLL build, and integrated package assembly. Confirm exports with `dumpbin /exports DmoHookPipe.dll`.
 2. **Package** — Verify the WPF output contains `hooks/MacroSuite.DmoHook.Helper.exe` and `hooks/DmoHookPipe.dll`; confirm the helper is x86 and the DLL is PE machine I386.
 3. **Desktop smoke test** — Launch Main WPF, enumerate/select DMO, run DmoDiag/DwmCap, capture first WGC frame, exercise GDI fallback only where supported, and verify clean start/stop.
-4. **Hook runtime** — With DMO x86 running, select DirectInput Hook and verify helper launch, architecture check, remote load, exported initialization, named-pipe handshake, key down/up and clean shutdown. The current DirectInput8Create hook may not attach to a device created before injection; test this explicitly. RawInputHook source is not currently installed by DmoHookInitialize.
+4. **Hook runtime** — With DMO x86 running, select DirectInput Hook and verify helper launch, architecture check, remote load, exported initialization, named-pipe handshake, key down/up and clean shutdown. The DLL primes a temporary keyboard device and attempts to classify existing keyboard devices through GetDeviceInfo; verify that the game's existing device shares the hooked GetDeviceState implementation. RawInputHook source is not currently installed by DmoHookInitialize.
 5. **Macro regression** — Run the actual Search/HP100/HP0 templates, verify TAB/attack sequences, repeat interval, cancellation and emergency stop. Confirm no duplicate capture session.
 6. **FrameGrab interoperability** — Verify a real compatible Shared Memory Producer and Reader exchange frames across processes.
 7. **Cleanup** — Keep root-level legacy copies and backups until all runtime gates pass. Do not merge the Draft PR or remove old sources before acceptance.
