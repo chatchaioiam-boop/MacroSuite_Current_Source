@@ -20,7 +20,7 @@ public struct FrameHeader
     [FieldOffset(24)] public int Height;
     [FieldOffset(28)] public int Stride;
     [FieldOffset(32)] public int PayloadLength;
-    [FieldOffset(36)] public uint Reserved;
+    [FieldOffset(36)] public uint SlotCapacity;
     [FieldOffset(40)] public long TimestampTicks;
     [FieldOffset(48)] public long Reserved1;
     [FieldOffset(56)] public long Reserved2;
@@ -68,6 +68,7 @@ public sealed class SharedFrameProducer : ICaptureSink, IDisposable
                 Height = height,
                 Stride = stride,
                 PayloadLength = 0,
+                SlotCapacity = checked((uint)_slotSize),
                 ProducerSeq = 0
             };
             _view.Write(0, ref header);
@@ -123,6 +124,7 @@ public sealed class SharedFrameProducer : ICaptureSink, IDisposable
                 Height = frame.Height,
                 Stride = frame.Stride,
                 PayloadLength = payloadLength,
+                SlotCapacity = checked((uint)_slotSize),
                 TimestampTicks = frame.TimestampTicks
             };
 
@@ -244,18 +246,19 @@ public sealed class SharedFrameReader : IDisposable
         finally { _mutex.ReleaseMutex(); }
     }
 
-    // The slot size is fixed by the producer at creation. Derive it from the
-    // mapped capacity and protocol slot count, not from a mutable frame header.
+    // SlotCapacity is explicit in the protocol header. Do not infer it from
+    // MemoryMappedViewAccessor.Capacity because Windows may page-align the view.
     int GetSlotSizeFromCapacity(FrameHeader header)
     {
-        long capacity = _view.Capacity;
-        long payloadCapacity = capacity - SharedFrameProducer.ProtocolHeaderSize;
-        long slotSize = payloadCapacity / SharedFrameProducer.ProtocolSlotCount;
-        if (slotSize <= 0 || slotSize * SharedFrameProducer.ProtocolSlotCount != payloadCapacity)
-            throw new InvalidDataException("Shared Memory capacity ไม่ตรง protocol");
-        if (header.PayloadLength > slotSize)
+        if (header.SlotCapacity == 0 || header.SlotCapacity > int.MaxValue)
+            throw new InvalidDataException("SlotCapacity ไม่ถูกต้อง");
+        long requiredCapacity = SharedFrameProducer.ProtocolHeaderSize
+            + (long)header.SlotCapacity * SharedFrameProducer.ProtocolSlotCount;
+        if (_view.Capacity < requiredCapacity)
+            throw new InvalidDataException("Shared Memory mapping เล็กกว่า protocol กำหนด");
+        if (header.PayloadLength > header.SlotCapacity)
             throw new InvalidDataException("Payload เกินขนาด slot");
-        return checked((int)slotSize);
+        return checked((int)header.SlotCapacity);
     }
 
     static void ValidateHeader(FrameHeader header)
@@ -266,6 +269,8 @@ public sealed class SharedFrameReader : IDisposable
             throw new InvalidDataException($"ไม่รองรับ Shared Memory protocol version {header.Version}");
         if (header.SlotCount != SharedFrameProducer.ProtocolSlotCount)
             throw new InvalidDataException("จำนวน slot ไม่ตรง protocol");
+        if (header.SlotCapacity == 0 || header.SlotCapacity > int.MaxValue)
+            throw new InvalidDataException("SlotCapacity ไม่ถูกต้อง");
         if (header.ProducerSeq == 0)
         {
             if (header.ActiveSlot != -1 || header.PayloadLength != 0) 
