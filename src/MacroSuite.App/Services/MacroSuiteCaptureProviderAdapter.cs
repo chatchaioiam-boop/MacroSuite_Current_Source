@@ -13,7 +13,8 @@ namespace DMO.VisualMacro.Services;
 /// </summary>
 public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, ICaptureSink, IDisposable
 {
-    readonly MacroSuite.App.Services.CaptureOrchestrator _orchestrator = new();
+    readonly MacroSuite.App.Services.CaptureOrchestrator _orchestrator;
+    readonly bool _ownsOrchestrator;
     readonly object _gate = new();
     readonly AutoResetEvent _frameReady = new(false);
     Mat? _latest;
@@ -22,7 +23,19 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
     bool _disposed;
     readonly Action<string>? _log;
 
-    public MacroSuiteCaptureProviderAdapter(Action<string>? log = null) => _log = log;
+    public MacroSuiteCaptureProviderAdapter(Action<string>? log = null)
+    {
+        _orchestrator = new MacroSuite.App.Services.CaptureOrchestrator();
+        _ownsOrchestrator = true;
+        _log = log;
+    }
+
+    public MacroSuiteCaptureProviderAdapter(MacroSuite.App.Services.CaptureOrchestrator orchestrator, Action<string>? log = null)
+    {
+        _orchestrator = orchestrator ?? throw new ArgumentNullException(nameof(orchestrator));
+        _ownsOrchestrator = false;
+        _log = log;
+    }
 
     public string Id => "macrosuite-orchestrator";
     public string DisplayName => "MacroSuite WGC / GDI CaptureOrchestrator";
@@ -118,7 +131,10 @@ public sealed class MacroSuiteCaptureProviderAdapter : IWindowCaptureProvider, I
 
         try { _orchestrator.StatusChanged -= OnStatusChanged; } catch { }
         try { _orchestrator.StopAsync().GetAwaiter().GetResult(); } catch { }
-        try { _orchestrator.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
+        if (_ownsOrchestrator)
+        {
+            try { _orchestrator.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
+        }
         _frameReady.Set();
         _frameReady.Dispose();
     }
