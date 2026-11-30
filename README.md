@@ -6,11 +6,11 @@
 
 | ชั้น | บทบาท |
 |---|---|
-| CaptureOrchestrator | ศูนย์ตัดสิน: เรียก DmoDiag+DwmCap ก่อน, WGC ต้องได้ Verified, GDI เป็น fallback อัตโนมัติ |
+| CaptureOrchestrator | ศูนย์ควบคุม: DmoDiag+DwmCap เป็น preflight; ต้องทดสอบ WGC session/frame จริงก่อนระบุว่า Verified; GDI เป็น fallback แบบมีเงื่อนไข |
 | WindowsCaptureProvider | Windows Graphics Capture (D3D11 + BGRA) |
 | GdiBitBltProvider | BitBlt + PrintWindow(PW_RENDERFULLCONTENT) |
 | DmoDiag / DwmCap | probe ความพร้อมของ graphics stack และสถานะ composition |
-| SharedFrameProducer/Reader | ท่อเฟรมผ่าน named shared memory (seqlock) |
+| SharedFrameProducer/Reader | ท่อเฟรมผ่าน named shared memory protocol v2 (named mutex + 3 slots) |
 | ForegroundInputTest | วัดว่าเส้นทางอินพุตไปถึงเป้าได้จริงและ latency เท่าไร |
 | NativeInjector + HookDll | ฉีด DLL และ hook GetAsyncKeyState ในเป้า ส่งสัญญาณกลับผ่าน named pipe |
 | MainWindow | UI ศูนย์กลาง |
