@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
     <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +24,10 @@
     <ProjectReference Include="..\MacroSuite.FrameGrab\MacroSuite.FrameGrab.csproj" />
     <ProjectReference Include="..\MacroSuite.InputTesting\MacroSuite.InputTesting.csproj" />
     <ProjectReference Include="..\MacroSuite.Injector\MacroSuite.Injector.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="wwwroot\\**\\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="BuildHookDll" BeforeTargets="Build" Condition="'$(SkipHookBuild)' != 'true'">
