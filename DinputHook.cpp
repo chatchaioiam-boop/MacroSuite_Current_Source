@@ -12,7 +12,7 @@ namespace {
     using DirectInput8CreateFn = HRESULT (WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
     using CreateDeviceFn = HRESULT (WINAPI*)(IDirectInput8W*, REFGUID, LPDIRECTINPUTDEVICE8W*, LPUNKNOWN);
     using GetDeviceStateFn = HRESULT (WINAPI*)(IDirectInputDevice8W*, DWORD, LPVOID);
-    using GetDeviceInfoFn = HRESULT (WINAPI*)(IDirectInputDevice8W*, LPDIDEVICEINSTANCEW);
+    using GetCapabilitiesFn = HRESULT (WINAPI*)(IDirectInputDevice8W*, LPDIDEVCAPS);
     using ReleaseFn = ULONG (WINAPI*)(IUnknown*);
     DirectInput8CreateFn g_originalCreate = nullptr;
     CreateDeviceFn g_originalCreateDevice = nullptr;
@@ -40,12 +40,11 @@ namespace {
             }
             if (!keyboard) {
                 auto** table = *reinterpret_cast<void***>(self);
-                auto getInfo = reinterpret_cast<GetDeviceInfoFn>(table[15]);
-                DIDEVICEINSTANCEW info{};
-                info.dwSize = sizeof(info);
-                if (getInfo && SUCCEEDED(getInfo(self, &info)) &&
-                    (IsEqualGUID(info.guidInstance, GUID_SysKeyboard) ||
-                     IsEqualGUID(info.guidProduct, GUID_SysKeyboard))) {
+                auto getCapabilities = reinterpret_cast<GetCapabilitiesFn>(table[3]);
+                DIDEVCAPS capabilities{};
+                capabilities.dwSize = sizeof(capabilities);
+                if (getCapabilities && SUCCEEDED(getCapabilities(self, &capabilities)) &&
+                    (capabilities.dwDevType & 0xFFu) == DI8DEVTYPE_KEYBOARD) {
                     std::lock_guard lock(g_deviceMutex);
                     g_keyboards.insert(self);
                     keyboard = true;
