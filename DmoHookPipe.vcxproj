@@ -69,7 +69,8 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <ModuleDefinitionFile>$(ProjectDir)DmoHookPipe.def</ModuleDefinitionFile>
+      <ModuleDefinitionFile Condition="'$(Platform)'=='Win32'">$(ProjectDir)DmoHookPipe.def</ModuleDefinitionFile>
+      <ModuleDefinitionFile Condition="'$(Platform)'=='x64'">$(ProjectDir)DmoHookPipe.x64.def</ModuleDefinitionFile>
       <AdditionalLibraryDirectories>$(VCPKG_INSTALLATION_ROOT)\installed\$(VcpkgTriplet)\lib;$(VCPKG_ROOT)\installed\$(VcpkgTriplet)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies Condition="'$(Platform)'=='Win32' and '$(Configuration)'=='Release'">minhook.x32.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalDependencies Condition="'$(Platform)'=='Win32' and '$(Configuration)'=='Debug'">minhook.x32d.lib;dinput8.lib;dxguid.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -86,6 +87,7 @@
     <ClInclude Include="RawInputHook.h" />
     <ClInclude Include="HookPipeServer.h" />
     <None Include="DmoHookPipe.def" />
+    <None Include="DmoHookPipe.x64.def" />
   </ItemGroup>
 
   <ItemGroup>
