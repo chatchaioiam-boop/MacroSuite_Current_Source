@@ -12,6 +12,7 @@ namespace {
     using DirectInput8CreateFn = HRESULT (WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
     using CreateDeviceFn = HRESULT (WINAPI*)(IDirectInput8W*, REFGUID, LPDIRECTINPUTDEVICE8W*, LPUNKNOWN);
     using GetDeviceStateFn = HRESULT (WINAPI*)(IDirectInputDevice8W*, DWORD, LPVOID);
+    using GetDeviceInfoFn = HRESULT (WINAPI*)(IDirectInputDevice8W*, LPDIDEVICEINSTANCEW);
     using ReleaseFn = ULONG (WINAPI*)(IUnknown*);
     DirectInput8CreateFn g_originalCreate = nullptr;
     CreateDeviceFn g_originalCreateDevice = nullptr;
@@ -33,7 +34,23 @@ namespace {
         HRESULT hr = g_originalGetDeviceState(self, size, data);
         if (SUCCEEDED(hr) && data && size >= 256) {
             bool keyboard = false;
-            { std::lock_guard lock(g_deviceMutex); keyboard = g_keyboards.contains(self); }
+            {
+                std::lock_guard lock(g_deviceMutex);
+                keyboard = g_keyboards.contains(self);
+            }
+            if (!keyboard) {
+                auto** table = *reinterpret_cast<void***>(self);
+                auto getInfo = reinterpret_cast<GetDeviceInfoFn>(table[15]);
+                DIDEVICEINSTANCEW info{};
+                info.dwSize = sizeof(info);
+                if (getInfo && SUCCEEDED(getInfo(self, &info)) &&
+                    (IsEqualGUID(info.guidInstance, GUID_SysKeyboard) ||
+                     IsEqualGUID(info.guidProduct, GUID_SysKeyboard))) {
+                    std::lock_guard lock(g_deviceMutex);
+                    g_keyboards.insert(self);
+                    keyboard = true;
+                }
+            }
             if (keyboard) {
                 auto* state = static_cast<BYTE*>(data);
                 for (UINT i = 0; i < 256; ++i) if (InputOverlay::IsScanCodeDown(i)) state[i] |= 0x80;
@@ -93,25 +110,47 @@ namespace DinputHook {
     bool Install() noexcept {
         if (g_initialized.exchange(true)) return true;
         g_shuttingDown.store(false, std::memory_order_release);
-        std::lock_guard hookLock(g_hookMutex);
-        const auto initStatus = MH_Initialize();
-        if (initStatus != MH_OK && initStatus != MH_ERROR_ALREADY_INITIALIZED) { g_initialized = false; return false; }
+
         HMODULE module = GetModuleHandleW(L"dinput8.dll");
         if (!module) module = LoadLibraryW(L"dinput8.dll");
-        if (!module) { MH_Uninitialize(); g_initialized = false; return false; }
+        if (!module) { g_initialized = false; return false; }
         auto target = reinterpret_cast<void*>(GetProcAddress(module, "DirectInput8Create"));
-        if (!target || MH_CreateHook(target, reinterpret_cast<void*>(&HookDirectInput8Create), reinterpret_cast<void**>(&g_originalCreate)) != MH_OK) {
-            MH_Uninitialize();
-            g_originalCreate = nullptr;
-            g_initialized = false;
-            return false;
+        if (!target) { g_initialized = false; return false; }
+
+        {
+            std::lock_guard hookLock(g_hookMutex);
+            const auto initStatus = MH_Initialize();
+            if (initStatus != MH_OK && initStatus != MH_ERROR_ALREADY_INITIALIZED) {
+                g_initialized = false;
+                return false;
+            }
+            if (MH_CreateHook(target, reinterpret_cast<void*>(&HookDirectInput8Create), reinterpret_cast<void**>(&g_originalCreate)) != MH_OK) {
+                MH_Uninitialize();
+                g_originalCreate = nullptr;
+                g_initialized = false;
+                return false;
+            }
+            if (MH_EnableHook(target) != MH_OK) {
+                MH_RemoveHook(target);
+                MH_Uninitialize();
+                g_originalCreate = nullptr;
+                g_initialized = false;
+                return false;
+            }
         }
-        if (MH_EnableHook(target) != MH_OK) {
-            MH_RemoveHook(target);
-            MH_Uninitialize();
-            g_originalCreate = nullptr;
-            g_initialized = false;
-            return false;
+
+        // Create a temporary system-keyboard device after the API hook is active.
+        // This primes the shared DirectInput device vtable so an already-created
+        // game keyboard device can also be intercepted when it calls GetDeviceState.
+        auto create = reinterpret_cast<DirectInput8CreateFn>(target);
+        IDirectInput8W* directInput = nullptr;
+        HRESULT createResult = create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION,
+            IID_IDirectInput8W, reinterpret_cast<void**>(&directInput), nullptr);
+        if (SUCCEEDED(createResult) && directInput) {
+            IDirectInputDevice8W* keyboard = nullptr;
+            if (SUCCEEDED(directInput->CreateDevice(GUID_SysKeyboard, &keyboard, nullptr)) && keyboard)
+                keyboard->Release();
+            directInput->Release();
         }
         return true;
     }
