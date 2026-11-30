@@ -148,7 +148,8 @@ public static class ProviderRegistry
         new Dictionary<string, Func<IInputProvider>>(StringComparer.OrdinalIgnoreCase)
         {
             ["window-message"] = () => new WindowMessageInputProvider(),
-            ["post-message"] = () => new PostMessageInputProvider()
+            ["post-message"] = () => new PostMessageInputProvider(),
+            ["directinput-hook"] = () => new DirectInputHookInputProvider()
         };
 
     public static IWindowCaptureProvider GetCapture(string id) =>
@@ -157,11 +158,9 @@ public static class ProviderRegistry
             : throw new NotSupportedException($"Capture Provider '{id}' has no installed adapter");
 
     public static IInputProvider GetInput(string id) =>
-        id.Equals("directinput-hook", StringComparison.OrdinalIgnoreCase)
-            ? new DirectInputHookInputProvider()
-            : Input.TryGetValue(id, out var factory)
-                ? factory()
-                : throw new NotSupportedException($"Input Provider '{id}' has no installed adapter");
+        Input.TryGetValue(id, out var factory)
+            ? factory()
+            : throw new NotSupportedException($"Input Provider '{id}' has no installed adapter");
 
     public static IReadOnlyCollection<IWindowCaptureProvider> CaptureProviders =>
         Capture.Values.Select(factory => factory()).ToArray();
