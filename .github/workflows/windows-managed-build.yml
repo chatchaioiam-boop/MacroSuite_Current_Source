@@ -1,4 +1,4 @@
-name: Windows managed build
+name: Windows managed and native build
 
 on:
   push:
@@ -23,3 +23,18 @@ jobs:
 
       - name: Run Shared Frame Ring protocol tests
         run: dotnet run --project tests/MacroSuite.FrameGrab.ProtocolTests/MacroSuite.FrameGrab.ProtocolTests.csproj --configuration Release -p:Platform=x64
+
+  build-dmo-x86-hook:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Install x86 MinHook dependency
+        shell: pwsh
+        run: |
+          if (!(Test-Path "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe")) {
+            throw "vcpkg.exe not found in VCPKG_INSTALLATION_ROOT"
+          }
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet x86-windows-static --x-manifest-root="$env:GITHUB_WORKSPACE"
+      - name: Build DMO Hook DLL for Win32
+        run: msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 /v:minimal
