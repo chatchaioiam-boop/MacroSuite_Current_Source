@@ -193,8 +193,10 @@ internal static class Program
                 _initializationMayStillBeRunning = true;
                 uint result = CallRemote(remoteInit, IntPtr.Zero, "DmoHookInitialize");
                 _initializationMayStillBeRunning = false;
-                if (result == 0) throw new InvalidOperationException("DmoHookInitialize returned FALSE");
+                // Even a FALSE return may follow partial initialization. Always attempt
+                // the exported shutdown path before considering the remote DLL unloadable.
                 _initialized = true;
+                if (result == 0) throw new InvalidOperationException("DmoHookInitialize returned FALSE");
             }
             finally { FreeLibrary(localDll); }
         }
