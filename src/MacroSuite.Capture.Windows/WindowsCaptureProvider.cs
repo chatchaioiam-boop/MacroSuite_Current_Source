@@ -19,13 +19,12 @@ public sealed class WindowsCaptureProvider : ICaptureProvider
     [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IGraphicsCaptureItemInterop
     {
-        nint CreateForWindow([In] nint window, [In] ref Guid iid);
-        nint CreateForMonitor([In] nint monitor, [In] ref Guid iid);
+        nint CreateForWindow(nint window, ref Guid iid);
+        nint CreateForMonitor(nint monitor, ref Guid iid);
     }
 
-    [DllImport("combase.dll")] static extern int RoGetActivationFactory(nint hstring, ref Guid iid, out nint factory);
-    [DllImport("combase.dll")] static extern int WindowsCreateString(string src, int len, out nint hstring);
-    [DllImport("combase.dll")] static extern int WindowsDeleteString(nint hstring);
+    static readonly Guid CaptureItemIid = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
+
     [DllImport("d3d11.dll")] static extern int CreateDirect3D11DeviceFromDXGIDevice(nint dxgi, out nint d3d);
 
     static void Hr(int hr, string what)
@@ -155,19 +154,14 @@ public sealed class WindowsCaptureProvider : ICaptureProvider
 
     static GraphicsCaptureItem CreateItem(nint hwnd)
     {
-        const string cls = "Windows.Graphics.Capture.GraphicsCaptureItem";
-        Hr(WindowsCreateString(cls, cls.Length, out nint hstr), "WindowsCreateString");
-        var iid = typeof(IGraphicsCaptureItemInterop).GUID;
-        try
-        {
-            Hr(RoGetActivationFactory(hstr, ref iid, out nint fac), "RoGetActivationFactory");
-            var interop = (IGraphicsCaptureItemInterop)Marshal.GetObjectForIUnknown(fac);
-            var itemIid = typeof(GraphicsCaptureItem).GUID;
-            nint itemPtr = interop.CreateForWindow(hwnd, ref itemIid);
-            try { return GraphicsCaptureItem.FromAbi(itemPtr); }
-            finally { Marshal.Release(itemPtr); Marshal.Release(fac); }
-        }
-        finally { WindowsDeleteString(hstr); }
+        // Reuse the WinRT projection path already exercised by the legacy WGC provider.
+        var factory = GraphicsCaptureItem.As<IGraphicsCaptureItemInterop>();
+        Guid iid = CaptureItemIid;
+        nint pointer = factory.CreateForWindow(hwnd, ref iid);
+        if (pointer == 0)
+            throw new InvalidOperationException("WGC returned a null GraphicsCaptureItem");
+        try { return MarshalInterface<GraphicsCaptureItem>.FromAbi(pointer); }
+        finally { Marshal.Release(pointer); }
     }
 
     void Raise(string code, string msg, bool rec) =>
