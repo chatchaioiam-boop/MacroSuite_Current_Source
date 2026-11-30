@@ -79,7 +79,9 @@ public static class NativeInjector
             };
 
             bool targetIsWow64 = processMachine != IMAGE_FILE_MACHINE_UNKNOWN;
-            if (controllerMachine == 0 || targetMachine != controllerMachine)
+            if (controllerMachine != IMAGE_FILE_MACHINE_AMD64)
+                return new(false, "HookDll ปัจจุบัน build สำหรับ x64 เท่านั้น; controller ต้องเป็น x64", pid, targetIsWow64);
+            if (targetMachine != controllerMachine)
             {
                 return new(false,
                     $"Architecture ไม่ตรงกัน: controller=0x{controllerMachine:X4}, target=0x{targetMachine:X4}; ต้องใช้ helper และ DLL ที่ตรงกับ target",
