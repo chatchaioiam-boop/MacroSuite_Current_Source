@@ -195,7 +195,7 @@ public sealed class SharedFrameReader : IDisposable
                 _view.Read(0, out FrameHeader header);
                 ValidateHeader(header);
                 Header = header;
-                _lastSequence = header.ProducerSeq;
+                _lastSequence = 0; // Allow the first read to return the latest already-published frame.
             }
             finally { _mutex.ReleaseMutex(); }
         }
