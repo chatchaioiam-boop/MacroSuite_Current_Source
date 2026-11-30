@@ -121,6 +121,7 @@ public sealed class GdiBitBltProvider : ICaptureProvider
                 if (captured)
                 {
                     _consecutiveFailures = 0;
+                    NormalizeAlphaChannel();
                     var view = new FrameView(_bits, _w, _h, checked(_w * 4),
                         DateTime.UtcNow.Ticks, ++_id);
                     _sink?.OnFrame(in view);
@@ -143,6 +144,16 @@ public sealed class GdiBitBltProvider : ICaptureProvider
             _running = false;
             Faulted?.Invoke(this, new CaptureFault(Backend, "GDI_LOOP_FAILED", ex.Message, false));
         }
+    }
+
+    unsafe void NormalizeAlphaChannel()
+    {
+        // BI_RGB 32-bit DIBs expose BGRX; normalize the unused X byte so every
+        // provider satisfies the shared BGRA32 frame contract.
+        byte* pixels = (byte*)_bits;
+        int length = checked(_w * _h * 4);
+        for (int i = 3; i < length; i += 4)
+            pixels[i] = 255;
     }
 
     public async Task StopAsync()
