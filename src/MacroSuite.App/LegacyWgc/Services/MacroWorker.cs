@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using DMO.VisualMacro.Models;
 using OpenCvSharp;
+using MacroSuite.App.Services;
 
 namespace DMO.VisualMacro.Services;
 
@@ -13,6 +14,7 @@ public sealed class MacroWorker
     private readonly Action<VisionTelemetry>? _telemetry;
     private readonly IWindowCaptureProvider _captureProvider;
     private readonly IInputProvider _inputProvider;
+    private readonly bool _ownsCaptureProvider;
     private int _attackCount,_targetCount;
     private const int RequiredHits=2;
     private const double TabInterval=1.5;
@@ -26,7 +28,12 @@ public sealed class MacroWorker
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X,Y; }
 
     public MacroWorker(AppConfig cfg,CancellationToken token,Action<string> log,Action<string,int,int> status,Action<VisionTelemetry>? telemetry=null,IWindowCaptureProvider? captureProvider=null,IInputProvider? inputProvider=null)
-    { _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;_captureProvider=captureProvider??ProviderRegistry.GetCapture("print-window");_inputProvider=inputProvider??ProviderRegistry.GetInput("window-message"); }
+    {
+        _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;
+        _ownsCaptureProvider = captureProvider is null;
+        _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter();
+        _inputProvider = inputProvider ?? ProviderRegistry.GetInput("window-message");
+    }
 
     private bool CornerStop()
     {
@@ -43,6 +50,20 @@ public sealed class MacroWorker
     public Task RunAsync() => Task.Run(Run,_token);
 
     private void Run()
+    {
+        try { RunCore(); }
+        finally
+        {
+            if (_ownsCaptureProvider && _captureProvider is IDisposable disposable)
+                disposable.Dispose();
+            if (_inputProvider is IDisposable inputDisposable && inputProviderOwned)
+                inputDisposable.Dispose();
+        }
+    }
+
+    private readonly bool inputProviderOwned = false;
+
+    private void RunCore()
     {
         var window=WindowFinder.Find(_cfg);
         if(window is null) { _log("ไม่พบหน้าต่างเกมตามเงื่อนไขที่ตั้งไว้");return; }
