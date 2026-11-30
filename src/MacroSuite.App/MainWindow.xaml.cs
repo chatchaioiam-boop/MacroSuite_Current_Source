@@ -1,6 +1,10 @@
 using System.Globalization;
 using System.IO;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -178,18 +182,19 @@ public partial class MainWindow : Window
         string sharedName = ReadString(root, "producerName");
         _captureCts = new CancellationTokenSource();
 
-        var counter = new FrameCounterSink(count => Send("frames", count));
-        ICaptureSink sink = counter;
+        var preview = new CapturePreviewSink(frame => Send("previewFrame", frame), message => Send("previewError", message), () => _capture.ActiveBackend?.ToString() ?? "Starting");
+        ICaptureSink sink = preview;
         if (!string.IsNullOrWhiteSpace(sharedName))
         {
             int width = Math.Max(1, window.Width);
             int height = Math.Max(1, window.Height);
             _frameProducer = new SharedFrameProducer(sharedName, width, height, checked(width * 4));
-            sink = new CompositeSink(counter, _frameProducer);
+            sink = new CompositeSink(preview, _frameProducer);
             Send("log", "Shared Memory Producer: " + sharedName);
         }
 
         await _capture.StartAsync(window.Handle, fps, sink, _captureCts.Token);
+        Send("captureState", new { running = true, backend = _capture.ActiveBackend?.ToString() });
         Send("status", "Capture started — " + _capture.ActiveBackend);
     }
 
@@ -204,6 +209,7 @@ public partial class MainWindow : Window
             _frameProducer?.Dispose();
             _frameProducer = null;
         }
+        Send("captureState", new { running = false, backend = "Stopped" });
         Send("status", "Capture stopped");
     }
 
@@ -403,15 +409,55 @@ public partial class MainWindow : Window
         Close();
     }
 
-    sealed class FrameCounterSink : ICaptureSink
+    sealed class CapturePreviewSink : ICaptureSink
     {
-        readonly Action<long> _report;
-        long _frames;
-        public FrameCounterSink(Action<long> report) => _report = report;
+        readonly Action<object> _publish;
+        readonly Action<string> _error;
+        readonly Func<string> _backend;
+        readonly Stopwatch _clock = Stopwatch.StartNew();
+        readonly long _intervalTicks = Stopwatch.Frequency / 5;
+        readonly object _gate = new();
+        long _lastPreviewTicks, _lastStatsTicks, _framesSinceStats, _totalFrames;
+        double _captureFps;
+
+        public CapturePreviewSink(Action<object> publish, Action<string> error, Func<string> backend)
+        { _publish = publish; _error = error; _backend = backend; }
+
         public void OnFrame(in FrameView frame)
         {
-            long count = Interlocked.Increment(ref _frames);
-            if (count % 30 == 0) _report(count);
+            long now = _clock.ElapsedTicks;
+            long total = Interlocked.Increment(ref _totalFrames);
+            double fps;
+            lock (_gate)
+            {
+                _framesSinceStats++;
+                long elapsed = now - _lastStatsTicks;
+                if (elapsed >= Stopwatch.Frequency)
+                {
+                    _captureFps = _framesSinceStats * (double)Stopwatch.Frequency / elapsed;
+                    _framesSinceStats = 0;
+                    _lastStatsTicks = now;
+                }
+                fps = _captureFps;
+                if (now - _lastPreviewTicks < _intervalTicks) return;
+                _lastPreviewTicks = now;
+            }
+            try
+            {
+                int bytes = checked(frame.Stride * frame.Height);
+                var pixels = new byte[bytes];
+                Marshal.Copy(frame.Data, pixels, 0, bytes);
+                var source = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgra32, null, pixels, frame.Stride);
+                BitmapSource image = source;
+                if (frame.Width > 960) image = new TransformedBitmap(source, new ScaleTransform(960.0 / frame.Width, 960.0 / frame.Width));
+                image.Freeze();
+                var encoder = new JpegBitmapEncoder { QualityLevel = 65 };
+                encoder.Frames.Add(BitmapFrame.Create(image));
+                using var stream = new MemoryStream();
+                encoder.Save(stream);
+                _publish(new { image = "data:image/jpeg;base64," + Convert.ToBase64String(stream.ToArray()), width = frame.Width, height = frame.Height, captureFps = Math.Round(fps, 1), frameId = frame.FrameId, timestamp = DateTime.Now.ToString("HH:mm:ss.fff"), backend = _backend(), totalFrames = total });
+            }
+            catch (Exception ex) { _error("Preview encode failed: " + ex.Message); }
         }
     }
 
