@@ -47,12 +47,16 @@ jobs:
       - name: Build DMO Hook DLL for Win32
         shell: pwsh
         run: |
-          $include = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x86-windows-static\include"
-          $lib = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x86-windows-static\lib"
-          if (!(Test-Path (Join-Path $include "MinHook.h"))) { throw "MinHook.h missing: $include" }
-          if (!(Test-Path (Join-Path $lib "minhook.x32.lib"))) { throw "MinHook x86 library missing: $lib" }
-          $env:INCLUDE = "$include;$env:INCLUDE"
-          $env:LIB = "$lib;$env:LIB"
+          $installed = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x86-windows-static"
+          $package = Join-Path $env:VCPKG_INSTALLATION_ROOT "packages\minhook_x86-windows-static"
+          $header = Get-ChildItem -Path @($installed, $package) -Filter "MinHook.h" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $library = Get-ChildItem -Path @($installed, $package) -Filter "minhook.x32.lib" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$header) { throw "MinHook.h missing from vcpkg installed/package trees" }
+          if (!$library) { throw "minhook.x32.lib missing from vcpkg installed/package trees" }
+          Write-Host "MinHook header: $($header.FullName)"
+          Write-Host "MinHook library: $($library.FullName)"
+          $env:INCLUDE = "$($header.Directory.FullName);$env:INCLUDE"
+          $env:LIB = "$($library.Directory.FullName);$env:LIB"
           msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" /v:minimal
       - name: Verify x86 Hook architecture and exports
         shell: pwsh
