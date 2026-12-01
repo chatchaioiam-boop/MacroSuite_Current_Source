@@ -49,11 +49,25 @@ try
     Assert(header2.Width == 3 && header2.Height == 2 && header2.PayloadLength == 32,
         "Second frame dimensions differ");
 
-    var invalid = new FrameView(memory, 4, 3, 4, 345678, 3);
+    // Reuse the producer's bounded copy buffer for another full-size frame.
+    byte[] third = Enumerable.Range(0, 48).Select(x => (byte)(200 - x)).ToArray();
+    Marshal.Copy(third, 0, memory, third.Length);
+    var frame3 = new FrameView(memory, 4, 3, 16, 345678, 3);
+    producer.OnFrame(in frame3);
+    Assert(reader.TryRead(out var read3, out var header3), "Reader did not receive third frame");
+    Assert(read3.SequenceEqual(third) && header3.ProducerSeq == 3,
+        "Reused producer buffer published stale or corrupted bytes");
+
+    var invalid = new FrameView(memory, 4, 3, 4, 456789, 4);
     producer.OnFrame(in invalid);
     Assert(!reader.TryRead(out _, out _), "Invalid stride must not publish a frame");
 
-    Console.WriteLine("PASS: FrameHeader layout, initial state, exact payload bounds, rotating slots, and sequence handling.");
+    bool oversizedRejected = false;
+    try { producer.OnFrame(new FrameView(memory, 5, 3, 20, 567890, 5)); }
+    catch (InvalidDataException) { oversizedRejected = true; }
+    Assert(oversizedRejected, "Frame larger than the fixed producer slot must be reported");
+
+    Console.WriteLine("PASS: FrameHeader layout, exact payload bounds, rotating slots, sequence handling, buffer reuse, and oversize rejection.");
 }
 finally
 {
