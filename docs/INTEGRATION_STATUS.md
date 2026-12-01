@@ -41,7 +41,7 @@ This document distinguishes source integration, CI evidence, and desktop/runtime
 
 ## CI evidence and current state
 
-Latest complete Windows workflow: [run 46393339403](https://github.com/chatchaioiam-boop/MacroSuite_Current_Source/actions/runs/46393339403), commit `3f936db97f6ae75da15f0cd9c0f6cece25196448`.
+Latest complete Windows workflow: [run 46551792180](https://github.com/chatchaioiam-boop/MacroSuite_Current_Source/actions/runs/46551792180), commit `e0198e2d942b1eff9e2a9cefcc08dd54b3b9fde5`.
 
 All three jobs passed:
 - **Managed build:** Release x64 WPF and managed modules compiled; x86 helper published; helper startup/architecture smoke test passed.
@@ -49,7 +49,7 @@ All three jobs passed:
 - **Native Hook:** Win32 DmoHookPipe built successfully using the vcpkg MinHook dependency; PE machine verified as I386 and required lifecycle exports verified.
 - **Integrated package:** WPF publish succeeded; package verification found `hooks/MacroSuite.DmoHook.Helper.exe` and `hooks/DmoHookPipe.dll`; artifact uploaded.
 
-Artifacts: `MacroSuite-integrated-x64` (ID `15364043494`, 100,344,505 bytes, SHA-256 `0d7f1dfb41947268d58f0ac40bed3a1b9239ad6750310d04aa5b3f4fef685098`) and `dmo-hook-x86` (ID `15365012583`, 113,770 bytes, SHA-256 `944702faa20f2704834734568ae636a7683fd69fdad1178c29095773a88da75c`). Both expire 2027-02-28. The workflow verified the helper and DLL are present in the integrated package and that the x86 helper starts with its expected no-arguments usage exit code.
+Artifacts: `MacroSuite-integrated-x64` (ID `15441457060`, 100,327,290 bytes) and `dmo-hook-x86` (ID `15440959326`, 113,771 bytes). Both expire 2027-03-01. The workflow verified the helper and DLL are present in the integrated package and that the x86 helper starts with its expected no-arguments usage exit code.
 
 The helper lifecycle exports accept one `LPVOID` parameter so they match the `CreateRemoteThread` calling convention on x86. The helper validates the Hook DLL's PE machine before injection and confirms the loaded module through the target's module snapshot.
 
@@ -64,7 +64,9 @@ No desktop/runtime acceptance has yet been established for WebView2 startup, WGC
 - `DiagReport.GdiAllowed` is independent of D3D/WGC blockers. CaptureOrchestrator only offers GDI when DwmCap does not report no-window, cloaked, minimized, or display-affinity restrictions; WGC remains primary when eligible.
 - MacroWorker's adapter now reuses the Main WPF `CaptureOrchestrator` instance. It wraps borrowed frame memory with OpenCvSharp `Mat.FromPixelData` and converts synchronously to an owned BGR Mat, avoiding redundant intermediate frame copies.
 - The active WPF build no longer builds/copies the unused x64 HookDll or the legacy x64 NativeInjector/HookClient assembly. Their source remains in the repository; DMO's active path is the x86 Helper plus `DmoHookPipe.dll`.
-- Latest CI run `46393339403` passed managed build + FrameGrab protocol tests, x86 Hook build/export verification, and integrated package publish/content verification.
+- SharedFrameRing Producer reuses a bounded copy buffer instead of allocating a new byte array for every frame. Frames larger than the fixed slot are reported; CompositeSink disables only the failed optional output and writes the error to System Logs.
+- FrameGrab Reader now forwards compatible SharedFrameRing v2 BGRA32 frames into the existing bounded PreviewSink, so external producer frames appear in WebView2 Live Capture Preview. Reader and local Capture/Macro are mutually exclusive to prevent mixed frame sources.
+- Latest CI run `46551792180` passed managed build + FrameGrab protocol tests, x86 Hook build/export verification, and integrated package publish/content verification.
 
 These are source/CI results only. The revised WGC interop, conditional GDI fallback, Preview delivery, shared Macro capture lifecycle, actual DMO injection/key delivery, and external Shared Memory Producer still require desktop/runtime verification.
 

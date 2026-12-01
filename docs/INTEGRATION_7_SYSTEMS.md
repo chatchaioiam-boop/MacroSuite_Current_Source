@@ -24,10 +24,10 @@ The WPF WebView2 controller currently exposes:
 - CaptureOrchestrator start/stop and optional Shared Memory Producer;
 - MacroWorker start/stop with template paths;
 - explicit ForegroundInputTest;
-- FrameGrab Reader connection;
+- FrameGrab Reader connection and Live Capture Preview of received external frames;
 - input provider selection: Window Message (default), PostMessage (experimental), DirectInput Hook (x86 helper).
 
-SharedFrameRing protocol v2 uses an explicit 64-byte header, producer-selected active slot, per-slot capacity, named-mutex synchronization, exact payload bounds and duplicate-sequence suppression. Protocol tests cover the header, initial state, payload bounds, rotating slots, duplicate sequences and invalid stride.
+SharedFrameRing protocol v2 uses an explicit 64-byte header, producer-selected active slot, per-slot capacity, named-mutex synchronization, exact payload bounds and duplicate-sequence suppression. Protocol tests cover the header, initial state, payload bounds, rotating slots, duplicate sequences, invalid stride, reusable producer buffer and oversize-frame rejection.
 
 The DMO x86 Hook path now has:
 - `DmoHookPipe.vcxproj` with Win32 configuration and MinHook x86 static linkage;
@@ -42,7 +42,7 @@ The native Hook primes a temporary system-keyboard device to install the DirectI
 
 ## CI and verification
 
-Latest Windows CI run `46393339403` passed all jobs: Release x64 WPF/managed build, self-contained x86 helper publish and startup/architecture smoke test, FrameGrab protocol tests, Win32 DmoHookPipe build, PE I386/export verification, and integrated package assembly. Artifact `MacroSuite-integrated-x64` (ID `15364043494`, 100,344,505 bytes) and `dmo-hook-x86` (ID `15365012583`) were uploaded; the workflow verified the x86 helper and Hook DLL are present in the integrated package.
+Latest Windows CI run `46551792180` passed all jobs: Release x64 WPF/managed build, self-contained x86 helper publish and startup/architecture smoke test, FrameGrab protocol tests, Win32 DmoHookPipe build, PE I386/export verification, and integrated package assembly. Artifact `MacroSuite-integrated-x64` (ID `15441457060`, 100,327,290 bytes) and `dmo-hook-x86` (ID `15440959326`, 113,771 bytes) were uploaded; the workflow verified the x86 helper and Hook DLL are present in the integrated package.
 
 No desktop/runtime acceptance has yet been established for:
 - WebView2 startup and WPF dashboard behavior on the user's machine;
@@ -59,6 +59,8 @@ No desktop/runtime acceptance has yet been established for:
 - `GdiAllowed` is evaluated separately from WGC/D3D eligibility. GDI is omitted when DwmCap reports an invalid, cloaked, minimized, or display-affinity-restricted target.
 - MacroWorker's `MacroSuiteCaptureProviderAdapter` now shares the Main WPF `CaptureOrchestrator`; the adapter uses `Mat.FromPixelData` and converts the borrowed frame synchronously to an owned BGR Mat.
 - The active WPF build excludes the unused x64 HookDll build/copy and legacy x64 NativeInjector/HookClient assembly. Legacy source is retained. The DMO path remains the x86 Helper and `DmoHookPipe.dll`.
+- SharedFrameRing Producer reuses a bounded copy buffer and reports frames that exceed its configured slot capacity. CompositeSink logs and disables only the optional output that fails.
+- FrameGrab Reader forwards compatible BGRA32 frames into the existing PreviewSink, so external producer frames display in WebView2 Live Capture Preview. Reader and local Capture/Macro are mutually exclusive.
 
 CI does not replace the required live-game acceptance. WGC/GDI image quality, Hook injection and DirectInput delivery, MacroWorker template/state-machine behavior, and external Shared Memory Producer interoperability still require testing against the running DMO client.
 
