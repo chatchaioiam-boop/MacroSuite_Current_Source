@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         await _commands.WaitAsync();
         try
         {
+            if (_shutdownStarted) return;
             string command = ReadString(root, "command");
             switch (command)
             {
@@ -446,6 +447,7 @@ public partial class MainWindow : Window
 
     void Send(string type, object? data)
     {
+        if (_shutdownStarted || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         if (!Dispatcher.CheckAccess())
         {
             Dispatcher.BeginInvoke(new Action(() => Send(type, data)));
@@ -481,12 +483,31 @@ public partial class MainWindow : Window
         if (_shutdownStarted) return;
         _shutdownStarted = true;
 
-        try { await StopMacroAsync(); } catch { }
-        try { await StopCaptureAsync(); } catch { }
-        try { await DisconnectFrameReaderAsync(); } catch { }
-        try { await _capture.DisposeAsync(); } catch { }
-        _allowClose = true;
-        Close();
+        // Let any command already in progress finish before tearing down shared services.
+        await _commands.WaitAsync();
+        try
+        {
+            try { await StopMacroAsync(); } catch { }
+            try { await StopCaptureAsync(); } catch { }
+            try { await DisconnectFrameReaderAsync(); } catch { }
+            try { await _capture.DisposeAsync(); } catch { }
+        }
+        finally
+        {
+            _commands.Release();
+        }
+
+        // Defer the final Close until this Closing event has fully unwound.
+        if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+        {
+            Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                new Action(() =>
+                {
+                    _allowClose = true;
+                    Close();
+                }));
+        }
     }
 
     const string DashboardHtml = """
