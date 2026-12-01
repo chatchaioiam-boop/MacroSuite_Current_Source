@@ -192,7 +192,7 @@ public partial class MainWindow : Window
                 int width = Math.Max(1, window.Width);
                 int height = Math.Max(1, window.Height);
                 _frameProducer = new SharedFrameProducer(sharedName, width, height, checked(width * 4));
-                sink = new CompositeSink(_previewSink, _frameProducer);
+                sink = new CompositeSink(message => Send("log", message), _previewSink, _frameProducer);
                 Send("log", "Shared Memory Producer: " + sharedName);
             }
 
