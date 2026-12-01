@@ -363,6 +363,7 @@ public partial class MainWindow : Window
         var token = _readerCts.Token;
         _readerTask = Task.Run(() => ReaderLoopAsync(reader, preview, token), token);
         Send("captureState", new { running = true, backend = "SharedMemory" });
+        Send("readerStatus", "Connected — waiting for Shared Memory frames");
         Send("status", "FrameGrab Reader connected — received frames appear in Live Capture Preview: " + name);
     }
 
@@ -392,6 +393,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Send("error", "FrameGrab Reader: " + ex.Message);
+            Send("readerStatus", "Reader error: " + ex.Message);
             Send("captureState", new { running = false, backend = "SharedMemory error" });
         }
     }
@@ -416,6 +418,7 @@ public partial class MainWindow : Window
         if (wasConnected)
         {
             Send("captureState", new { running = false, backend = "Stopped" });
+            Send("readerStatus", "Reader disconnected");
             Send("status", "FrameGrab Reader disconnected");
         }
     }
@@ -579,7 +582,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:280px;background:#081321;borde
   </div><div class="actions"><button onclick="send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKey:val('attack'),targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider')})">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div><div id="macro" class="section-note">Macro not running</div></div>
  </section>
  <section class="view" id="view-monitor">
-  <div class="grid"><div class="panel"><h2>FrameGrab Reader</h2><p class="hint">เชื่อมต่อ Shared Memory Producer ที่รองรับ SharedFrameRing v2</p><input id="reader" placeholder="Shared Memory name"><div class="actions"><button onclick="send('connectFrameReader',{name:val('reader')})">Connect Reader</button><button class="secondary" onclick="send('disconnectFrameReader')">Disconnect</button></div><div id="readerStatus" class="section-note">Reader disconnected</div></div>
+  <div class="grid"><div class="panel"><h2>FrameGrab Reader</h2><p class="hint">เชื่อมต่อ Shared Memory Producer ที่รองรับ SharedFrameRing v2 — ภาพจะแสดงใน Live Capture Preview</p><input id="reader" placeholder="Shared Memory name"><div class="actions"><button onclick="send('connectFrameReader',{name:val('reader')})">Connect Reader</button><button class="secondary" onclick="send('disconnectFrameReader')">Disconnect</button></div><div id="readerStatus" class="section-note">Reader disconnected</div></div>
   <div class="panel"><h2>Input Testing</h2><p class="hint">ทดสอบ PostMessage / SendMessage / SendInput กับหน้าต่างเป้าหมาย โดยต้องยืนยันก่อนเริ่ม</p><button onclick="if(confirm('อนุญาตให้ทดสอบ input กับหน้าต่างเป้าหมายหรือไม่?'))send('inputTest')">Run ForegroundInputTest</button><pre id="inputResults">ยังไม่มีผล Input Test</pre></div>
   <div class="panel full"><h2>Injector / Hook Readiness</h2><p class="hint">DMO เป็น x86 จึงใช้ DmoHookPipe.dll ผ่าน helper x86 แยก process; การพบไฟล์ยังไม่ถือว่าผ่าน runtime injection</p><button class="secondary" onclick="send('hookStatus')">Show Hook Readiness</button><div id="hookReadiness"></div></div></div>
  </section>
@@ -609,6 +612,7 @@ window.chrome.webview.addEventListener('message',e=>{
  if(m.type==='macroStatus'){document.getElementById('macro').textContent=JSON.stringify(d);document.getElementById('dashMacro').textContent=d.state||"Running";}
  if(m.type==='telemetry')log('Telemetry: '+d);
  if(m.type==='inputResults')document.getElementById('inputResults').textContent=JSON.stringify(d,null,2);
+ if(m.type==='readerStatus')document.getElementById('readerStatus').textContent=d;
  if(m.type==='frameRead')document.getElementById('readerStatus').textContent='Seq '+d.producerSeq+' · '+d.width+'x'+d.height+' · stride '+d.stride;
  if(m.type==='hookReadiness'){const box=document.getElementById('hookReadiness');box.classList.add('show');box.innerHTML='<strong class="'+(d.ready?'good':'bad')+'">'+(d.ready?'PACKAGE READY':'PACKAGE INCOMPLETE')+'</strong><div>'+d.message+'</div><div>Helper: '+(d.helperExists?'พบไฟล์':'ไม่พบไฟล์')+' · DLL: '+(d.dllExists?'พบไฟล์':'ไม่พบไฟล์')+'</div><div class="hint">Helper path: '+d.helperPath+'</div><div class="hint">DLL path: '+d.dllPath+'</div>';document.getElementById('dashHook').textContent=d.ready?'Ready':'Incomplete';}
 });
