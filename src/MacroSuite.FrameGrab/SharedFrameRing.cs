@@ -37,6 +37,7 @@ public sealed class SharedFrameProducer : ICaptureSink, IDisposable
     readonly MemoryMappedViewAccessor _view;
     readonly Mutex _mutex;
     readonly int _slotSize;
+    readonly byte[] _copyBuffer;
     readonly long _capacity;
     ulong _sequence;
     int _nextSlot = -1;
@@ -51,6 +52,7 @@ public sealed class SharedFrameProducer : ICaptureSink, IDisposable
 
         Name = name;
         _slotSize = checked(stride * height);
+        _copyBuffer = new byte[_slotSize];
         _capacity = ProtocolHeaderSize + (long)_slotSize * ProtocolSlotCount;
         _mutex = new Mutex(false, GetMutexName(name));
 
@@ -96,8 +98,10 @@ public sealed class SharedFrameProducer : ICaptureSink, IDisposable
         }
         catch (OverflowException) { return; }
 
-        if (frame.Stride < minimumStride || payloadLength > _slotSize)
+        if (frame.Stride < minimumStride)
             return;
+        if (payloadLength > _slotSize)
+            throw new InvalidDataException($"Frame {frame.Width}x{frame.Height} ({payloadLength} bytes) exceeds Shared Memory slot capacity ({_slotSize} bytes)");
 
         if (!TryEnterMutex(_mutex, 1000))
             return;
@@ -109,9 +113,8 @@ public sealed class SharedFrameProducer : ICaptureSink, IDisposable
 
             // Copy only the valid frame payload. FrameView.Data is valid only
             // for this synchronous callback.
-            var pixels = new byte[payloadLength];
-            Marshal.Copy(frame.Data, pixels, 0, payloadLength);
-            _view.WriteArray(slotOffset, pixels, 0, payloadLength);
+            Marshal.Copy(frame.Data, _copyBuffer, 0, payloadLength);
+            _view.WriteArray(slotOffset, _copyBuffer, 0, payloadLength);
 
             var header = new FrameHeader
             {
