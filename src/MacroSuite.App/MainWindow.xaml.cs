@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -25,6 +26,7 @@ public partial class MainWindow : Window
     CancellationTokenSource? _macroCts;
     Task? _macroTask;
     SharedFrameReader? _frameReader;
+    PreviewSink? _readerPreviewSink;
     CancellationTokenSource? _readerCts;
     Task? _readerTask;
     GameWindowInfo? _selectedWindow;
@@ -170,6 +172,8 @@ public partial class MainWindow : Window
     async Task StartCaptureAsync(JsonElement root)
     {
         var window = RequireSelected();
+        if (_frameReader is not null)
+            throw new InvalidOperationException("Disconnect FrameGrab Reader ก่อนเริ่ม Local Capture");
         if (_capture.ActiveBackend is not null)
             throw new InvalidOperationException("หยุด Capture test ก่อนเริ่ม Macro เพื่อไม่ให้เปิด capture ซ้ำ");
         if (_macroTask is { IsCompleted: false })
@@ -232,6 +236,8 @@ public partial class MainWindow : Window
     void StartMacro(JsonElement root)
     {
         var window = RequireSelected();
+        if (_frameReader is not null)
+            throw new InvalidOperationException("Disconnect FrameGrab Reader ก่อนเริ่ม Macro Controller");
         if (_capture.ActiveBackend is not null || _captureCts is not null)
             throw new InvalidOperationException("หยุด Capture test ก่อนเริ่ม Macro เพื่อไม่ให้เปิด capture ซ้ำ");
         if (_macroTask is { IsCompleted: false })
@@ -342,32 +348,57 @@ public partial class MainWindow : Window
     async Task ConnectFrameReaderAsync(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("กรุณาระบุ Shared Memory name");
+        if (_capture.ActiveBackend is not null || _macroTask is { IsCompleted: false })
+            throw new InvalidOperationException("หยุด Local Capture หรือ Macro ก่อนเชื่อม FrameGrab Reader");
         await DisconnectFrameReaderAsync();
+
         _frameReader = new SharedFrameReader(name);
+        _readerPreviewSink = new PreviewSink(
+            frame => SendAsync("previewFrame", frame),
+            message => Send("previewError", message),
+            () => "SharedMemory");
         _readerCts = new CancellationTokenSource();
         var reader = _frameReader;
+        var preview = _readerPreviewSink;
         var token = _readerCts.Token;
-        _readerTask = Task.Run(() => ReaderLoopAsync(reader, token), token);
-        Send("status", "FrameGrab Reader connected: " + name);
+        _readerTask = Task.Run(() => ReaderLoopAsync(reader, preview, token), token);
+        Send("captureState", new { running = true, backend = "SharedMemory" });
+        Send("status", "FrameGrab Reader connected — received frames appear in Live Capture Preview: " + name);
     }
 
-    async Task ReaderLoopAsync(SharedFrameReader reader, CancellationToken token)
+    async Task ReaderLoopAsync(SharedFrameReader reader, PreviewSink preview, CancellationToken token)
     {
         try
         {
             while (!token.IsCancellationRequested)
             {
-                if (reader.TryRead(out _, out var header))
+                if (reader.TryRead(out var pixels, out var header))
+                {
+                    var pin = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+                    try
+                    {
+                        var frame = new FrameView(pin.AddrOfPinnedObject(), header.Width, header.Height,
+                            header.Stride, header.TimestampTicks, header.ProducerSeq);
+                        preview.OnFrame(in frame);
+                    }
+                    finally { pin.Free(); }
+
                     Send("frameRead", new { header.ProducerSeq, header.Width, header.Height, header.Stride });
-                await Task.Delay(100, token);
+                }
+                await Task.Delay(33, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { Send("error", "FrameGrab Reader: " + ex.Message); }
+        catch (Exception ex)
+        {
+            Send("error", "FrameGrab Reader: " + ex.Message);
+            Send("captureState", new { running = false, backend = "SharedMemory error" });
+        }
     }
 
     async Task DisconnectFrameReaderAsync()
     {
+        bool wasConnected = _frameReader is not null || _readerPreviewSink is not null;
         _readerCts?.Cancel();
         if (_readerTask is not null)
         {
@@ -380,6 +411,13 @@ public partial class MainWindow : Window
         _readerCts = null;
         _frameReader?.Dispose();
         _frameReader = null;
+        if (_readerPreviewSink is not null) await _readerPreviewSink.DisposeAsync();
+        _readerPreviewSink = null;
+        if (wasConnected)
+        {
+            Send("captureState", new { running = false, backend = "Stopped" });
+            Send("status", "FrameGrab Reader disconnected");
+        }
     }
 
     Task SendAsync(string type, object? data)
