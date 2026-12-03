@@ -279,7 +279,7 @@ public partial class MainWindow : Window
 
         _macroCts?.Dispose();
         _macroCts = new CancellationTokenSource();
-        string inputProvider = ReadString(root, "inputProvider", "window-message");
+        string inputProvider = "directinput-hook";
         if (inputProvider.Equals("directinput-hook", StringComparison.OrdinalIgnoreCase))
         {
             string helper = Path.Combine(AppContext.BaseDirectory, "hooks", "MacroSuite.DmoHook.Helper.exe");
@@ -321,7 +321,7 @@ public partial class MainWindow : Window
             counterStatus: (current, total) => Send("counterStatus", new { current, total }));
         _macroTask = worker.RunAsync();
         _ = ObserveMacroAsync(_macroTask);
-        Send("status", "Macro started — capture uses MacroSuite CaptureOrchestrator");
+        Send("status", "Macro started — DirectInput Hook only; x86 helper injection will be verified on first key");
     }
 
     async Task ObserveMacroAsync(Task task)
@@ -645,7 +645,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:280px;background:#081321;borde
  </section>
  <section class="view" id="view-macro">
   <div class="panel"><h2>Macro Controller</h2><div class="grid">
-   <div><label>Input Provider</label><select id="inputProvider"><option value="window-message">Window Message (default)</option><option value="directinput-hook">DirectInput Hook · x86 helper for DMO</option><option value="post-message">PostMessage (experimental)</option></select></div>
+   <div><label>Input Method</label><div class="section-note">DirectInput Hook only · x86 Helper + DmoHookPipe.dll · background input</div></div>
    <div><label>Detection Threshold</label><input id="threshold" type="number" value="0.80" step="0.01"></div>
    <div><label>Search Template Path</label><div class="file-row"><input id="search" placeholder="Search template path"><button class="secondary" onclick="browseTemplate('search')">Browse</button></div></div>
    <div><label>HP100 Template Path</label><div class="file-row"><input id="hp100" placeholder="HP100 template path"><button class="secondary" onclick="browseTemplate('hp100')">Browse</button></div></div>
@@ -694,7 +694,7 @@ function startMacro(){
  const counterEnabled=document.getElementById('counterEnabled').checked;
  const counterTarget=Math.max(1,Math.min(9999,parseInt(val('counterTarget'),10)||10));
  document.getElementById('counterDisplay').textContent=counterEnabled?'Counter: 0 / '+counterTarget:'Counter: ปิดใช้งาน';
- send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKeys,attackKey:attackKeys[0]||'',targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider'),counterEnabled,counterTarget});
+ send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKeys,attackKey:attackKeys[0]||'',targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),counterEnabled,counterTarget});
 }
 window.chrome.webview.addEventListener('message',e=>{
  const m=e.data,d=m.data;
