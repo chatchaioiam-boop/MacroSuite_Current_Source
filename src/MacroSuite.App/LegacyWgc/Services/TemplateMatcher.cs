@@ -12,11 +12,19 @@ public static class TemplateMatcher
     private static readonly object CacheLock = new();
     private static readonly Dictionary<string, CachedTemplate> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    // OpenCV's filename-based ImRead crosses a native string-marshalling boundary.
+    // Read through .NET first so Unicode paths (including Thai Windows usernames/folders) work.
+    private static Mat LoadImage(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        return Cv2.ImDecode(bytes, ImreadModes.Color);
+    }
+
     public static void ValidateTemplate(string path, string label)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             throw new FileNotFoundException($"ไม่พบไฟล์ Template {label}", path);
-        using var image = Cv2.ImRead(path, ImreadModes.Color);
+        using var image = LoadImage(path);
         if (image.Empty()) throw new InvalidDataException($"ไฟล์ Template {label} เปิดอ่านไม่ได้หรือไม่ใช่ภาพที่รองรับ: {path}");
         if (image.Cols < 6 || image.Rows < 6)
             throw new InvalidDataException($"Template {label} เล็กเกินไป (ขั้นต่ำ 6x6 px)");
@@ -35,7 +43,7 @@ public static class TemplateMatcher
                 Cache[fullPath] = cached with { LastAccessUtc = DateTime.UtcNow };
                 return cached.Image;
             }
-            var loaded = Cv2.ImRead(fullPath, ImreadModes.Color);
+            var loaded = LoadImage(fullPath);
             if (loaded.Empty()) { loaded.Dispose(); throw new InvalidDataException($"เปิดอ่าน Template ไม่ได้: {fullPath}"); }
             if (Cache.TryGetValue(fullPath, out cached)) cached.Image.Dispose();
             Cache[fullPath] = new CachedTemplate(loaded, info.Length, info.LastWriteTimeUtc, DateTime.UtcNow);
