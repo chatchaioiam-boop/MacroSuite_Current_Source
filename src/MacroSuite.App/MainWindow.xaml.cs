@@ -288,6 +288,10 @@ public partial class MainWindow : Window
                 throw new FileNotFoundException("DirectInput Hook ต้องมีทั้ง MacroSuite.DmoHook.Helper.exe และ DmoHookPipe.dll ในโฟลเดอร์ hooks");
         }
 
+        string[] attackKeys = ReadStringArray(root, "attackKeys");
+        if (attackKeys.Length == 0)
+            throw new InvalidOperationException("กรุณาเลือกปุ่มโจมตีอย่างน้อย 1 ปุ่ม");
+
         var config = new AppConfig
         {
             WindowTitle = window.Title.StartsWith("Client Version", StringComparison.OrdinalIgnoreCase) ? "Client Version" : window.Title,
@@ -298,8 +302,8 @@ public partial class MainWindow : Window
             Hp100Template = hp100,
             Hp0Template = hp0,
             TargetKey = ReadString(root, "targetKey", "TAB"),
-            AttackKey = ReadString(root, "attackKey", "1"),
-            AttackKeys = ReadStringArray(root, "attackKeys"),
+            AttackKey = attackKeys[0],
+            AttackKeys = attackKeys,
             CounterEnabled = ReadBool(root, "counterEnabled"),
             CounterTarget = Math.Clamp(ReadInt(root, "counterTarget", 10), 1, 9999),
             Threshold = ReadDouble(root, "threshold", 0.80),
