@@ -23,5 +23,5 @@ public sealed class AppConfig
     public bool CornerStop { get; set; } = true;
     public bool KeepTopmost { get; set; }
     public string CaptureProvider { get; set; } = "auto";
-    public string InputProvider { get; set; } = "auto";
+    public string InputProvider { get; set; } = "directinput-hook";
 }
