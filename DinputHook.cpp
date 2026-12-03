@@ -54,7 +54,9 @@ namespace {
             }
             if (keyboard) {
                 auto* state = static_cast<BYTE*>(data);
-                for (UINT i = 0; i < 256; ++i) if (InputOverlay::IsScanCodeDown(i)) state[i] |= 0x80;
+                bool injectedDown = false;
+                for (UINT i = 0; i < 256; ++i) if (InputOverlay::IsScanCodeDown(i)) { state[i] |= 0x80; injectedDown = true; }
+                if (injectedDown) InputOverlay::MarkObserved();
             }
         }
         return hr;
