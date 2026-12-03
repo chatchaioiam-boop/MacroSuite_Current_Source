@@ -38,7 +38,7 @@ public sealed class MacroWorker
         _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter(_log);
         string inputId = string.IsNullOrWhiteSpace(cfg.InputProvider) ||
             cfg.InputProvider.Equals("auto", StringComparison.OrdinalIgnoreCase)
-                ? "window-message" : cfg.InputProvider;
+                ? "directinput-hook" : cfg.InputProvider;
         _inputProvider = inputProvider ?? ProviderRegistry.GetInput(inputId);
     }
 
@@ -246,7 +246,7 @@ public sealed class MacroWorker
                     // HP0 confirmation is evaluated first, so no extra attack is sent after the 2-hit confirmation.
                     if(hp0Hits<RequiredHits && clock.Elapsed.TotalSeconds-lastAttackAt>=_cfg.AttackRepeatIntervalSeconds)
                     {
-                        _inputProvider.SendSequence(hwnd,_cfg.SendTarget,_cfg.AttackKey,_cfg.KeyDelay,_token,_log);
+                        SendAttackKeys(hwnd);
                         _attackCount++;
                         lastAttackAt=clock.Elapsed.TotalSeconds;
                         _log($"ยังไม่ยืนยัน HP0; ส่งชุดโจมตีซ้ำครั้งที่ {_attackCount} (ช่วง {_cfg.AttackRepeatIntervalSeconds:F2} วินาที)");
