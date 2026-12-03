@@ -5,6 +5,7 @@ std::array<std::atomic<bool>, 256> InputOverlay::s_keys{};
 std::array<std::atomic<bool>, 256> InputOverlay::s_scanCodes{};
 std::array<std::atomic<bool>, 5> InputOverlay::s_mouse{};
 static std::mutex g_mouseLock;
+static std::atomic<bool> g_observed{ false };
 
 void InputOverlay::Init()
 {
@@ -32,6 +33,10 @@ bool InputOverlay::IsScanCodeDown(unsigned scanCode)
 {
     return scanCode < s_scanCodes.size() && s_scanCodes[scanCode].load();
 }
+
+void InputOverlay::ClearObserved() { g_observed.store(false, std::memory_order_release); }
+void InputOverlay::MarkObserved() { g_observed.store(true, std::memory_order_release); }
+bool InputOverlay::WasObserved() { return g_observed.load(std::memory_order_acquire); }
 
 void InputOverlay::ReleaseAll()
 {
