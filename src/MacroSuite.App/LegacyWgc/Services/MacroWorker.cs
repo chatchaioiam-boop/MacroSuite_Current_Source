@@ -12,6 +12,8 @@ public sealed class MacroWorker
     private readonly Action<string> _log;
     private readonly Action<string,int,int> _status;
     private readonly Action<VisionTelemetry>? _telemetry;
+    private readonly Action<int,int>? _counterStatus;
+    private int _counter;
     private readonly IWindowCaptureProvider _captureProvider;
     private readonly IInputProvider _inputProvider;
     private readonly bool _ownsCaptureProvider;
@@ -28,9 +30,9 @@ public sealed class MacroWorker
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X,Y; }
 
-    public MacroWorker(AppConfig cfg,CancellationToken token,Action<string> log,Action<string,int,int> status,Action<VisionTelemetry>? telemetry=null,IWindowCaptureProvider? captureProvider=null,IInputProvider? inputProvider=null)
+    public MacroWorker(AppConfig cfg,CancellationToken token,Action<string> log,Action<string,int,int> status,Action<VisionTelemetry>? telemetry=null,IWindowCaptureProvider? captureProvider=null,IInputProvider? inputProvider=null,Action<int,int>? counterStatus=null)
     {
-        _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;
+        _cfg=cfg;_token=token;_log=log;_status=status;_telemetry=telemetry;_counterStatus=counterStatus;
         _ownsCaptureProvider = captureProvider is null || captureProvider is MacroSuiteCaptureProviderAdapter;
         _ownsInputProvider = inputProvider is null;
         _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter(_log);
@@ -38,6 +40,32 @@ public sealed class MacroWorker
             cfg.InputProvider.Equals("auto", StringComparison.OrdinalIgnoreCase)
                 ? "window-message" : cfg.InputProvider;
         _inputProvider = inputProvider ?? ProviderRegistry.GetInput(inputId);
+    }
+
+    private void SendAttackKeys(nint hwnd)
+    {
+        var keys = _cfg.AttackKeys is { Length: > 0 } ? _cfg.AttackKeys : new[] { _cfg.AttackKey };
+        foreach (var key in keys)
+        {
+            if (string.IsNullOrWhiteSpace(key)) continue;
+            _inputProvider.SendSequence(hwnd, _cfg.SendTarget, key, _cfg.KeyDelay, _token, _log);
+        }
+    }
+
+    private void CountConfirmedHp0(nint hwnd)
+    {
+        if (!_cfg.CounterEnabled) return;
+        int target = Math.Clamp(_cfg.CounterTarget, 1, 9999);
+        _counter++;
+        _counterStatus?.Invoke(_counter, target);
+        _log($"Counter HP0: {_counter}/{target}");
+        if (_counter < target) return;
+        _log($"Counter ครบ {target} รอบ → ส่งชุดปุ่ม 7, 8, F7, F8");
+        foreach (string key in new[] { "7", "8", "F7", "F8" })
+            _inputProvider.SendSequence(hwnd, _cfg.SendTarget, key, _cfg.KeyDelay, _token, _log);
+        _counter = 0;
+        _counterStatus?.Invoke(_counter, target);
+        _log("Counter เริ่มนับรอบใหม่");
     }
 
     private bool CornerStop()
@@ -113,7 +141,7 @@ public sealed class MacroWorker
             if(state=="ATTACK")
             {
                 _status("ATTACK",_attackCount,_targetCount);
-                _inputProvider.SendSequence(hwnd,_cfg.SendTarget,_cfg.AttackKey,_cfg.KeyDelay,_token,_log);
+                SendAttackKeys(hwnd);
                 _attackCount++;
                 hp0Hits=0;
                 state="HP0";stateEnteredAt=clock.Elapsed.TotalSeconds;
@@ -204,6 +232,7 @@ public sealed class MacroWorker
                     if(hp0Hits>=RequiredHits)
                     {
                         _log($"ยืนยัน HP0 score={m.Score:F3} → อนุญาตให้ SEARCH เป้าหมายใหม่");
+                        CountConfirmedHp0(hwnd);
                         state="SEARCH";searchHits=hp100Hits=hp0Hits=0;lastTab=-TabInterval;stateEnteredAt=clock.Elapsed.TotalSeconds;
                         _status("SEARCH",_attackCount,_targetCount);
                     }
