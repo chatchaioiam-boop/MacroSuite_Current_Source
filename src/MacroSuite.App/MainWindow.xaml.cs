@@ -691,7 +691,10 @@ document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',(
 function browseTemplate(templateId){send('browseTemplate',{templateId});}
 function startMacro(){
  const attackKeys=['attackKey1','attackKey2','attackKeyF1','attackKeyF2','attackKeyF3','attackKeyF4','attackKeyF5','attackKeyF6'].filter(id=>document.getElementById(id).checked).map(id=>document.getElementById(id).value);
- send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKeys,attackKey:attackKeys[0]||'',targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider'),counterEnabled:document.getElementById('counterEnabled').checked,counterTarget:Math.max(1,Math.min(9999,parseInt(val('counterTarget'),10)||10))});
+ const counterEnabled=document.getElementById('counterEnabled').checked;
+ const counterTarget=Math.max(1,Math.min(9999,parseInt(val('counterTarget'),10)||10));
+ document.getElementById('counterDisplay').textContent=counterEnabled?'Counter: 0 / '+counterTarget:'Counter: ปิดใช้งาน';
+ send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKeys,attackKey:attackKeys[0]||'',targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider'),counterEnabled,counterTarget});
 }
 window.chrome.webview.addEventListener('message',e=>{
  const m=e.data,d=m.data;
