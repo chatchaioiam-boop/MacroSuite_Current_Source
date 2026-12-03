@@ -32,7 +32,7 @@ public sealed class HookBridge : IDisposable
         if (threadId == 0 || processId == 0 || processId > int.MaxValue)
             throw new InvalidOperationException("ไม่สามารถอ่าน PID จาก HWND สำหรับ DirectInput Hook");
 
-        EnsureConnected((int)processId);
+        EnsureConnected((int)processId, log);
         foreach (string key in BackgroundInput.ParseKeys(sequence))
         {
             token.ThrowIfCancellationRequested();
@@ -43,10 +43,16 @@ public sealed class HookBridge : IDisposable
             bool downAttempted = false;
             try
             {
+                SendCommand("CLEAR");
                 downAttempted = true;
                 SendCommand($"KD {vk} {scan} {extended}");
                 token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(35));
                 token.ThrowIfCancellationRequested();
+                string observation = SendCommand("STATUS");
+                if (observation == "INPUT_SEEN 1")
+                    log($"DirectInput รับสถานะปุ่ม {key} แล้ว (GetDeviceState observed) · PID={processId}");
+                else
+                    log($"ส่งปุ่ม {key} เข้า Hook แล้ว แต่ยังไม่พบ DirectInput GetDeviceState อ่านสถานะปุ่ม · PID={processId}");
             }
             finally
             {
@@ -63,7 +69,7 @@ public sealed class HookBridge : IDisposable
         }
     }
 
-    private void EnsureConnected(int pid)
+    private void EnsureConnected(int pid, Action<string> log)
     {
         lock (_gate)
         {
@@ -117,10 +123,11 @@ public sealed class HookBridge : IDisposable
             }
 
             _pid = pid;
+            log($"HOOK INJECTED: DmoHookPipe.dll โหลดใน PID={pid}; named-pipe handshake สำเร็จ");
         }
     }
 
-    private void SendCommand(string command)
+    private string SendCommand(string command)
     {
         lock (_gate)
         {
@@ -128,8 +135,15 @@ public sealed class HookBridge : IDisposable
                 throw new IOException("x86 DMO Hook helper ไม่ได้ทำงาน");
             _helperInput.WriteLine(command);
             string response = ReadLine(_helperOutput, TimeSpan.FromSeconds(8), command);
+            if (command == "STATUS")
+            {
+                if (response is not ("INPUT_SEEN 0" or "INPUT_SEEN 1"))
+                    throw new IOException($"Hook status query ล้มเหลว: {response}");
+                return response;
+            }
             if (response != "OK")
                 throw new IOException($"Hook command '{command}' ล้มเหลว: {response}");
+            return response;
         }
     }
 
