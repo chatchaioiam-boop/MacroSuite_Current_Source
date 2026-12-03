@@ -12,6 +12,9 @@ public:
     static void SetScanCode(unsigned scanCode, bool down);
     static bool IsScanCodeDown(unsigned scanCode);
     static void ReleaseAll();
+    static void ClearObserved();
+    static void MarkObserved();
+    static bool WasObserved();
 
     static void SetMouseButton(unsigned idx, bool down);
     static bool IsMouseDown(unsigned idx);
