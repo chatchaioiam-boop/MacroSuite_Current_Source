@@ -120,7 +120,7 @@ internal static class Program
 
     static bool IsAllowedCommand(string command)
     {
-        if (command == "PING") return true;
+        if (command == "PING" || command == "STATUS" || command == "CLEAR") return true;
         string[] p = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return p.Length == 4 &&
                (p[0] == "KD" || p[0] == "KU") &&
