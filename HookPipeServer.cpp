@@ -93,8 +93,8 @@ namespace {
                             InputOverlay::SetScanCode(scan | (extended ? 0x80u : 0u), down);
                             WriteLine(pipe, "OK\n");
                         }
-                    } else if (command == "CLEAR") { InputOverlay::ClearObserved(); WriteLine(pipe, "OK\\n"); }
-                    else if (command == "STATUS") WriteLine(pipe, InputOverlay::WasObserved() ? "INPUT_SEEN 1\\n" : "INPUT_SEEN 0\\n");
+                    } else if (command == "CLEAR") { InputOverlay::ClearObserved(); WriteLine(pipe, "OK\n"); }
+                    else if (command == "STATUS") WriteLine(pipe, InputOverlay::WasObserved() ? "INPUT_SEEN 1\n" : "INPUT_SEEN 0\n");
                     } else if (command == "PING") WriteLine(pipe, "PONG\n");
                     else if (command == "STOP") { WriteLine(pipe, "OK\n"); g_stop.store(true, std::memory_order_release); break; }
                     else WriteLine(pipe, "ERR COMMAND\n");
