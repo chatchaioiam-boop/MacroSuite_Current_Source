@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>MacroSuite</AssemblyName>
+    <RootNamespace>MacroSuite.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
+    <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="OpenCvSharp4" Version="4.10.0.20240616" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20240616" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MacroSuite.Contracts\MacroSuite.Contracts.csproj" />
+    <ProjectReference Include="..\MacroSuite.Capture.Abstractions\MacroSuite.Capture.Abstractions.csproj" />
+    <ProjectReference Include="..\MacroSuite.Capture.Windows\MacroSuite.Capture.Windows.csproj" />
+    <ProjectReference Include="..\MacroSuite.Capture.Gdi\MacroSuite.Capture.Gdi.csproj" />
+    <ProjectReference Include="..\MacroSuite.Diagnostics\MacroSuite.Diagnostics.csproj" />
+    <ProjectReference Include="..\MacroSuite.FrameGrab\MacroSuite.FrameGrab.csproj" />
+    <ProjectReference Include="..\MacroSuite.InputTesting\MacroSuite.InputTesting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Services\HookClient.cs" />
+    <Compile Remove="LegacyWgc\Services\ProviderContracts.cs" />
+    <Compile Remove="LegacyWgc\Services\CapabilityScanner.cs" />
+    <Compile Remove="LegacyWgc\Services\CaptureQualityAnalyzer.cs" />
+    <Compile Remove="LegacyWgc\Services\BackgroundCapture.cs" />
+    <Compile Remove="LegacyWgc\Services\GdiBitBltCaptureProvider.cs" />
+    <Compile Remove="LegacyWgc\Services\WindowsGraphicsCaptureProvider.cs" />
+    <Content Include="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+
+  <Target Name="PublishDmoHookHelper" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)hooks" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\MacroSuite.DmoHook.Helper\MacroSuite.DmoHook.Helper.csproj&quot; --configuration $(Configuration) --runtime win-x86 --self-contained true -o &quot;$(OutDir)hooks&quot;" />
+  </Target>
+
+  <Target Name="CopyDmoHookDllToBuildOutput" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)hooks" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll" DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true"
+          Condition="Exists('$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\Win32\$(Configuration)\DmoHookPipe.dll"
+          DestinationFolder="$(OutDir)hooks" SkipUnchangedFiles="true"
+          Condition="!Exists('$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll') and Exists('$(MSBuildProjectDirectory)\..\..\Win32\$(Configuration)\DmoHookPipe.dll')" />
+  </Target>
+
+  <Target Name="PublishDmoHookHelperToPublishOutput" AfterTargets="Publish">
+    <MakeDir Directories="$(PublishDir)hooks" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\MacroSuite.DmoHook.Helper\MacroSuite.DmoHook.Helper.csproj&quot; --configuration $(Configuration) --runtime win-x86 --self-contained true -o &quot;$(PublishDir)hooks&quot;" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll" DestinationFolder="$(PublishDir)hooks" SkipUnchangedFiles="true"
+          Condition="Exists('$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll')" />
+    <Copy SourceFiles="$(OutDir)hooks\DmoHookPipe.dll" DestinationFolder="$(PublishDir)hooks" SkipUnchangedFiles="true"
+          Condition="!Exists('$(MSBuildProjectDirectory)\hooks\DmoHookPipe.dll') and Exists('$(OutDir)hooks\DmoHookPipe.dll')" />
+  </Target>
+
+</Project>

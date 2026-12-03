@@ -8,6 +8,7 @@ public sealed class GdiBitBltProvider : ICaptureProvider
     [DllImport("user32.dll")] static extern nint GetDC(nint hwnd);
     [DllImport("user32.dll")] static extern int ReleaseDC(nint hwnd, nint dc);
     [DllImport("user32.dll")] static extern bool GetClientRect(nint hwnd, out RECT r);
+    [DllImport("user32.dll")] static extern bool IsWindow(nint hwnd);
     [DllImport("user32.dll")] static extern bool PrintWindow(nint hwnd, nint hdc, uint flags);
     [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc);
     [DllImport("gdi32.dll")] static extern nint CreateDIBSection(nint dc, ref BITMAPINFO bi, uint usage, out nint bits, nint sec, uint off);
@@ -17,7 +18,8 @@ public sealed class GdiBitBltProvider : ICaptureProvider
     [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
 
     const uint SRCCOPY = 0x00CC0020;
-    const uint PW_RENDERFULLCONTENT = 0x2;
+    const uint PW_RENDERFULLCONTENT = 0x00000002;
+    const long MaxFrameBytes = 256L * 1024 * 1024;
 
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)]
@@ -41,17 +43,30 @@ public sealed class GdiBitBltProvider : ICaptureProvider
     Task? _loop;
     ICaptureSink? _sink;
     ulong _id;
-    bool _running;
+    volatile bool _running;
 
     public Task StartAsync(CaptureRequest request, ICaptureSink sink, CancellationToken ct)
     {
-        _hwnd = request.Hwnd; _sink = sink;
-        GetClientRect(_hwnd, out var rc);
-        _w = Math.Max(1, rc.R - rc.L); _h = Math.Max(1, rc.B - rc.T);
+        if (_running) throw new InvalidOperationException("GDI provider is already running");
+        if (!IsWindow(request.Hwnd)) throw new ArgumentException("HWND ไม่ถูกต้อง", nameof(request));
+        ArgumentNullException.ThrowIfNull(sink);
+        ct.ThrowIfCancellationRequested();
+
+        if (!GetClientRect(request.Hwnd, out var rc))
+            throw new InvalidOperationException("GetClientRect ล้มเหลว");
+        _w = checked(rc.R - rc.L);
+        _h = checked(rc.B - rc.T);
+        if (_w <= 0 || _h <= 0 || (long)_w * _h * 4 > MaxFrameBytes)
+            throw new InvalidOperationException($"ขนาดหน้าต่างไม่เหมาะกับ GDI capture: {_w}x{_h}");
+
+        _hwnd = request.Hwnd;
+        _sink = sink;
 
         nint screen = GetDC(0);
-        _memDc = CreateCompatibleDC(screen);
-        ReleaseDC(0, screen);
+        if (screen == 0) throw new InvalidOperationException("GetDC(screen) ล้มเหลว");
+        try { _memDc = CreateCompatibleDC(screen); }
+        finally { ReleaseDC(0, screen); }
+        if (_memDc == 0) throw new InvalidOperationException("CreateCompatibleDC ล้มเหลว");
 
         var bi = new BITMAPINFO
         {
@@ -61,9 +76,20 @@ public sealed class GdiBitBltProvider : ICaptureProvider
                 biWidth = _w, biHeight = -_h, biPlanes = 1, biBitCount = 32, biCompression = 0
             }
         };
+
         _dib = CreateDIBSection(_memDc, ref bi, 0, out _bits, 0, 0);
-        if (_dib == 0) throw new InvalidOperationException("CreateDIBSection failed");
+        if (_dib == 0 || _bits == 0)
+        {
+            ReleaseResources();
+            throw new InvalidOperationException("CreateDIBSection ล้มเหลว");
+        }
+
         _old = SelectObject(_memDc, _dib);
+        if (_old == 0 || _old == new IntPtr(-1))
+        {
+            ReleaseResources();
+            throw new InvalidOperationException("SelectObject ล้มเหลว");
+        }
 
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _running = true;
@@ -78,36 +104,62 @@ public sealed class GdiBitBltProvider : ICaptureProvider
         {
             while (!ct.IsCancellationRequested)
             {
-                long t0 = Environment.TickCount64;
-                nint src = GetDC(_hwnd);
-                if (src != 0)
+                long started = Environment.TickCount64;
+                bool captured = false;
+                nint source = GetDC(_hwnd);
+                if (source != 0)
                 {
-                    if (!BitBlt(_memDc, 0, 0, _w, _h, src, 0, 0, SRCCOPY))
-                    {
-                        PrintWindow(_hwnd, _memDc, PW_RENDERFULLCONTENT);
-                        Faulted?.Invoke(this, new CaptureFault(Backend, "GDI_BITBLT_FAIL",
-                            "BitBlt ล้มเหลว ใช้ PrintWindow แทน", true));
-                    }
-                    ReleaseDC(_hwnd, src);
+                    try { captured = BitBlt(_memDc, 0, 0, _w, _h, source, 0, 0, SRCCOPY); }
+                    finally { ReleaseDC(_hwnd, source); }
                 }
-                else PrintWindow(_hwnd, _memDc, PW_RENDERFULLCONTENT);
 
-                var v = new FrameView(_bits, _w, _h, _w * 4, DateTime.UtcNow.Ticks, ++_id);
-                _sink?.OnFrame(in v);
+                if (!captured)
+                    captured = PrintWindow(_hwnd, _memDc, PW_RENDERFULLCONTENT);
 
-                int rest = delay - (int)(Environment.TickCount64 - t0);
-                if (rest > 0) await Task.Delay(rest, ct);
+                if (captured)
+                {
+                    var view = new FrameView(_bits, _w, _h, checked(_w * 4),
+                        DateTime.UtcNow.Ticks, ++_id);
+                    _sink?.OnFrame(in view);
+                }
+                else
+                {
+                    Faulted?.Invoke(this, new CaptureFault(Backend, "GDI_CAPTURE_FAILED",
+                        "BitBlt และ PrintWindow ล้มเหลว; ไม่ส่งเฟรมเก่าหรือ buffer ที่ไม่สมบูรณ์", true));
+                }
+
+                int remaining = delay - (int)(Environment.TickCount64 - started);
+                if (remaining > 0) await Task.Delay(remaining, ct);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _running = false;
+            Faulted?.Invoke(this, new CaptureFault(Backend, "GDI_LOOP_FAILED", ex.Message, false));
+        }
     }
 
     public async Task StopAsync()
     {
         _running = false;
         _cts?.Cancel();
-        if (_loop is not null) try { await _loop; } catch { }
-        if (_old != 0) SelectObject(_memDc, _old);
+        if (_loop is not null)
+        {
+            try { await _loop; }
+            catch (OperationCanceledException) { }
+        }
+        ReleaseResources();
+        _cts?.Dispose();
+        _cts = null;
+        _loop = null;
+        _sink = null;
+    }
+
+    void ReleaseResources()
+    {
+        if (_memDc != 0 && _old != 0 && _old != new nint(-1))
+            SelectObject(_memDc, _old);
         if (_dib != 0) DeleteObject(_dib);
         if (_memDc != 0) DeleteDC(_memDc);
         _memDc = _dib = _old = _bits = 0;

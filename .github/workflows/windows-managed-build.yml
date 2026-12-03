@@ -1,0 +1,111 @@
+name: Windows managed and native build
+
+on:
+  pull_request:
+    branches:
+      - main
+      - integration/7-systems-unification
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-managed:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore MacroSuite WPF application and managed modules
+        run: dotnet restore src/MacroSuite.App/MacroSuite.App.csproj -p:Platform=x64
+      - name: Build managed application, modules and x86 helper
+        run: dotnet build src/MacroSuite.App/MacroSuite.App.csproj --no-restore --configuration Release -p:Platform=x64 -p:SkipHookBuild=true
+      - name: Smoke test published x86 helper startup
+        shell: pwsh
+        run: |
+          $helper = Get-ChildItem "src/MacroSuite.App/bin/x64/Release" -Filter "MacroSuite.DmoHook.Helper.exe" -Recurse | Select-Object -First 1
+          if (!$helper) { throw "Published x86 helper was not found in the WPF build output" }
+          & $helper.FullName
+          if ($LASTEXITCODE -ne 11) { throw "Unexpected helper startup exit code: $LASTEXITCODE" }
+          exit 0
+      - name: Run Shared Frame Ring protocol tests
+        run: dotnet run --project tests/MacroSuite.FrameGrab.ProtocolTests/MacroSuite.FrameGrab.ProtocolTests.csproj --configuration Release -p:Platform=x64
+
+  build-dmo-x86-hook:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Install x86 MinHook dependency
+        shell: pwsh
+        run: |
+          if (!(Test-Path "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe")) {
+            throw "vcpkg.exe not found in VCPKG_INSTALLATION_ROOT"
+          }
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet x86-windows-static --x-manifest-root="$env:GITHUB_WORKSPACE"
+      - name: Build DMO Hook DLL for Win32
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x86-windows-static"
+          $package = Join-Path $env:VCPKG_INSTALLATION_ROOT "packages\minhook_x86-windows-static"
+          $header = Get-ChildItem -Path @($installed, $package) -Filter "MinHook.h" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $library = Get-ChildItem -Path @($installed, $package) -Filter "minhook.x32.lib" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$header) { throw "MinHook.h missing from vcpkg installed/package trees" }
+          if (!$library) { throw "minhook.x32.lib missing from vcpkg installed/package trees" }
+          Write-Host "MinHook header: $($header.FullName)"
+          Write-Host "MinHook library: $($library.FullName)"
+          $minHookInclude = $header.Directory.FullName
+          $minHookLib = $library.Directory.FullName
+          msbuild DmoHookPipe.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=Win32 /p:MacroSuitePlatformToolset=v143 "/p:SolutionDir=$env:GITHUB_WORKSPACE\" "/p:MacroSuiteMinHookIncludeDir=$minHookInclude" "/p:MacroSuiteMinHookLibDir=$minHookLib" /v:minimal
+      - name: Verify x86 Hook architecture and exports
+        shell: pwsh
+        run: |
+          $dll = "Win32/Release/DmoHookPipe.dll"
+          if (!(Test-Path $dll)) { throw "x86 DMO Hook DLL not produced" }
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products "*" -property installationPath
+          $dumpbin = Get-ChildItem (Join-Path $vsPath "VC\Tools\MSVC") -Filter "dumpbin.exe" -Recurse | Where-Object { $_.FullName -match "\\Hostx64\\x86\\dumpbin\.exe$" } | Select-Object -First 1
+          if (!$dumpbin) { throw "Could not locate x86-hosted dumpbin.exe under $vsPath" }
+          $headers = & $dumpbin.FullName /nologo /headers $dll
+          if (($headers -join "`n") -notmatch "14C machine \(x86\)") { throw "DmoHookPipe.dll is not PE I386" }
+          $exports = & $dumpbin.FullName /nologo /exports $dll
+          $text = $exports -join "`n"
+          if ($text -notmatch "DmoHookInitialize" -or $text -notmatch "DmoHookShutdown") { throw "Required undecorated exports are missing" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmo-hook-x86
+          path: Win32/Release/DmoHookPipe.dll
+          if-no-files-found: error
+
+  package-integrated-app:
+    runs-on: windows-latest
+    needs:
+      - build-managed
+      - build-dmo-x86-hook
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmo-hook-x86
+          path: src/MacroSuite.App/hooks
+      - name: Publish integrated MacroSuite package
+        run: dotnet publish src/MacroSuite.App/MacroSuite.App.csproj --configuration Release -p:Platform=x64 -p:SkipHookBuild=true -o artifacts/MacroSuite
+      - name: Verify x86 Hook package contents
+        shell: pwsh
+        run: |
+          $helper = "artifacts/MacroSuite/hooks/MacroSuite.DmoHook.Helper.exe"
+          $dll = "artifacts/MacroSuite/hooks/DmoHookPipe.dll"
+          if (!(Test-Path $helper)) { throw "x86 helper missing from package" }
+          if (!(Test-Path $dll)) { throw "x86 DMO Hook DLL missing from package" }
+          & $helper
+          if ($LASTEXITCODE -ne 11) { throw "Packaged helper startup returned $LASTEXITCODE" }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacroSuite-integrated-x64
+          path: artifacts/MacroSuite
+          if-no-files-found: error

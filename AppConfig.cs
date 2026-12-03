@@ -13,6 +13,9 @@ public sealed class AppConfig
     public string Hp0Template { get; set; } = "";
     public string TargetKey { get; set; } = "TAB";
     public string AttackKey { get; set; } = "1";
+    public string[] AttackKeys { get; set; } = Array.Empty<string>();
+    public bool CounterEnabled { get; set; }
+    public int CounterTarget { get; set; } = 10;
     public double Threshold { get; set; } = 0.80;
     public double LoopDelay { get; set; } = 0.12;
     public double KeyDelay { get; set; } = 0.04;

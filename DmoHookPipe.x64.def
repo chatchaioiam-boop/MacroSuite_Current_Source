@@ -1,0 +1,4 @@
+LIBRARY DmoHookPipe
+EXPORTS
+    DmoHookInitialize
+    DmoHookShutdown

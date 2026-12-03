@@ -1,0 +1,4 @@
+LIBRARY DmoHookPipe
+EXPORTS
+    DmoHookInitialize=_DmoHookInitialize@4
+    DmoHookShutdown=_DmoHookShutdown@4

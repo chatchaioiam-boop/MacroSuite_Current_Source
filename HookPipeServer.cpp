@@ -86,23 +86,34 @@ namespace {
                         else WriteLine(pipe, "ERR HANDSHAKE\n");
                     } else if (command == "KD" || command == "KU") {
                         input >> vk >> scan >> extended;
-                        if (input.fail() || vk > 255) WriteLine(pipe, "ERR KEY\n");
-                        else { InputOverlay::SetVirtualKey(vk, command == "KD"); WriteLine(pipe, "OK\n"); }
-                    } else if (command == "PING") WriteLine(pipe, "PONG\n");
+                        if (input.fail() || vk > 255 || scan == 0 || scan > 0x7F || extended > 1) WriteLine(pipe, "ERR KEY\n");
+                        else {
+                            const bool down = command == "KD";
+                            InputOverlay::SetKey(vk, down);
+                            InputOverlay::SetScanCode(scan | (extended ? 0x80u : 0u), down);
+                            WriteLine(pipe, "OK\n");
+                        }
+                    } else if (command == "CLEAR") { InputOverlay::ClearObserved(); WriteLine(pipe, "OK\n"); }
+                    else if (command == "STATUS") WriteLine(pipe, InputOverlay::WasObserved() ? "INPUT_SEEN 1\n" : "INPUT_SEEN 0\n");
+                    else if (command == "PING") WriteLine(pipe, "PONG\n");
                     else if (command == "STOP") { WriteLine(pipe, "OK\n"); g_stop.store(true, std::memory_order_release); break; }
                     else WriteLine(pipe, "ERR COMMAND\n");
                 }
                 DisconnectNamedPipe(pipe);
-                InputOverlay::Clear(); // release any key if the client vanished before KEYUP
+                InputOverlay::ReleaseAll();
             }
             { std::lock_guard pipeLock(g_pipeMutex); g_activePipe = INVALID_HANDLE_VALUE; CloseHandle(pipe); }
         }
-        InputOverlay::Clear();
+        InputOverlay::ReleaseAll();
     }
 }
 namespace HookPipeServer {
     bool Start(DWORD processId) noexcept {
-        if (g_thread.joinable()) return true;
+        if (g_thread.joinable()) {
+            if (!g_stop.load(std::memory_order_acquire)) return true;
+            g_thread.join();
+            g_thread = std::thread{};
+        }
         g_stop.store(false, std::memory_order_release);
         if (!g_stopEvent) g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         else ResetEvent(g_stopEvent);
@@ -118,6 +129,6 @@ namespace HookPipeServer {
         if (g_thread.joinable()) g_thread.join();
         g_thread = std::thread{};
         if (g_stopEvent) { CloseHandle(g_stopEvent); g_stopEvent = nullptr; }
-        InputOverlay::Clear();
+        InputOverlay::ReleaseAll();
     }
 }

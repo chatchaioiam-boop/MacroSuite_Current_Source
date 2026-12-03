@@ -19,7 +19,7 @@ public sealed class DiagGate
         var blockers = all.Count(x => x.Severity == DiagSeverity.Blocker);
         var verdict = blockers > 0 ? DiagVerdict.Unsupported
             : all.Any(x => x.Severity == DiagSeverity.Warning) ? DiagVerdict.Degraded
-            : DiagVerdict.Verified;
+            : DiagVerdict.PreflightPassed;
 
         return new DiagReport(verdict, CaptureBackend.WindowsGraphicsCapture, all);
     }

@@ -41,12 +41,12 @@ public sealed class WindowsCaptureProvider : ICaptureProvider
     ICaptureSink? _sink;
     ulong _frameId;
     bool _running;
+    readonly object _sync = new();
 
     public CaptureBackend Backend => CaptureBackend.WindowsGraphicsCapture;
     public CaptureCapabilities Capabilities =>
         CaptureCapabilities.OccludedWindow | CaptureCapabilities.HardwareCursor |
-        CaptureCapabilities.PerMonitorDpi | CaptureCapabilities.ZeroCopy |
-        CaptureCapabilities.NoBorderArtifact;
+        CaptureCapabilities.PerMonitorDpi | CaptureCapabilities.NoBorderArtifact;
     public bool IsRunning => _running;
     public event EventHandler<CaptureFault>? Faulted;
 
@@ -82,35 +82,46 @@ public sealed class WindowsCaptureProvider : ICaptureProvider
         _session = _pool.CreateCaptureSession(_item);
         _session.IsCursorCaptureEnabled = request.IncludeCursor;
         TrySetNoBorder(_session);
-        _session.StartCapture();
-
         _running = true;
+        try { _session.StartCapture(); }
+        catch { _running = false; throw; }
         return Task.CompletedTask;
     }
 
     void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)
     {
-        using var frame = sender.TryGetNextFrame();
-        if (frame is null || _ctx is null || _device is null) return;
-
-        using var surface = frame.Surface;
-        var access = surface.As<IDirect3DDxgiInterfaceAccess>();
-        var texIid = typeof(ID3D11Texture2D).GUID;
-        nint texPtr = access.GetInterface(ref texIid);
-        using var tex = new ID3D11Texture2D(texPtr);
-
-        var desc = tex.Description;
-        EnsureStaging(desc);
-
-        _ctx.CopyResource(_staging!, tex);
-        var map = _ctx.Map(_staging!, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
-        try
+        lock (_sync)
         {
-            var view = new FrameView(map.DataPointer, (int)desc.Width, (int)desc.Height,
-                (int)map.RowPitch, DateTime.UtcNow.Ticks, ++_frameId);
-            _sink?.OnFrame(in view);
+            if (!_running) return;
+            try
+            {
+                using var frame = sender.TryGetNextFrame();
+                if (frame is null || _ctx is null || _device is null) return;
+
+                using var surface = frame.Surface;
+                var access = surface.As<IDirect3DDxgiInterfaceAccess>();
+                var texIid = typeof(ID3D11Texture2D).GUID;
+                nint texPtr = access.GetInterface(ref texIid);
+                using var tex = new ID3D11Texture2D(texPtr);
+
+                var desc = tex.Description;
+                EnsureStaging(desc);
+
+                _ctx.CopyResource(_staging!, tex);
+                var map = _ctx.Map(_staging!, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
+                try
+                {
+                    var view = new FrameView(map.DataPointer, (int)desc.Width, (int)desc.Height,
+                        (int)map.RowPitch, DateTime.UtcNow.Ticks, ++_frameId);
+                    _sink?.OnFrame(in view);
+                }
+                finally { _ctx.Unmap(_staging!, 0); }
+            }
+            catch (Exception ex)
+            {
+                Raise("WGC_FRAME_CALLBACK_FAILED", ex.Message, true);
+            }
         }
-        finally { _ctx.Unmap(_staging!, 0); }
     }
 
     void EnsureStaging(Texture2DDescription d)
@@ -164,11 +175,15 @@ public sealed class WindowsCaptureProvider : ICaptureProvider
 
     public Task StopAsync()
     {
-        _running = false;
-        try { _session?.Dispose(); } catch { }
-        try { _pool?.Dispose(); } catch { }
-        if (_item is not null) _item.Closed -= OnItemClosed;
-        _session = null; _pool = null; _item = null;
+        lock (_sync)
+        {
+            _running = false;
+            if (_pool is not null) _pool.FrameArrived -= OnFrameArrived;
+            try { _session?.Dispose(); } catch { }
+            try { _pool?.Dispose(); } catch { }
+            if (_item is not null) _item.Closed -= OnItemClosed;
+            _session = null; _pool = null; _item = null; _sink = null;
+        }
         return Task.CompletedTask;
     }
 
