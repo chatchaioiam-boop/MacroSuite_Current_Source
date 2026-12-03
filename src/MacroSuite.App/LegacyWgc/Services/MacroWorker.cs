@@ -36,10 +36,7 @@ public sealed class MacroWorker
         _ownsCaptureProvider = captureProvider is null || captureProvider is MacroSuiteCaptureProviderAdapter;
         _ownsInputProvider = inputProvider is null;
         _captureProvider = captureProvider ?? new MacroSuiteCaptureProviderAdapter(_log);
-        string inputId = string.IsNullOrWhiteSpace(cfg.InputProvider) ||
-            cfg.InputProvider.Equals("auto", StringComparison.OrdinalIgnoreCase)
-                ? "directinput-hook" : cfg.InputProvider;
-        _inputProvider = inputProvider ?? ProviderRegistry.GetInput(inputId);
+        _inputProvider = inputProvider ?? ProviderRegistry.GetInput("directinput-hook");
     }
 
     private void SendAttackKeys(nint hwnd)
