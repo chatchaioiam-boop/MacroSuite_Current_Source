@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 using MacroSuite.App.Services;
 using MacroSuite.Capture.Abstractions;
 using MacroSuite.Contracts;
@@ -93,6 +94,9 @@ public partial class MainWindow : Window
                     break;
                 case "stopCapture":
                     await StopCaptureAsync();
+                    break;
+                case "browseTemplate":
+                    BrowseTemplate(ReadString(root, "templateId"));
                     break;
                 case "startMacro":
                     StartMacro(root);
@@ -234,6 +238,29 @@ public partial class MainWindow : Window
         Send("status", "Capture stopped");
     }
 
+    void BrowseTemplate(string templateId)
+    {
+        string label = templateId switch
+        {
+            "search" => "Search Template",
+            "hp100" => "HP100 Template",
+            "hp0" => "HP0 Template",
+            _ => throw new ArgumentException("Template field ไม่ถูกต้อง")
+        };
+        var dialog = new OpenFileDialog
+        {
+            Title = "เลือก " + label,
+            Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            Send("templateSelected", new { templateId, path = dialog.FileName });
+            Send("status", "เลือก " + label + " แล้ว");
+        }
+    }
+
     void StartMacro(JsonElement root)
     {
         var window = RequireSelected();
@@ -272,6 +299,9 @@ public partial class MainWindow : Window
             Hp0Template = hp0,
             TargetKey = ReadString(root, "targetKey", "TAB"),
             AttackKey = ReadString(root, "attackKey", "1"),
+            AttackKeys = ReadStringArray(root, "attackKeys"),
+            CounterEnabled = ReadBool(root, "counterEnabled"),
+            CounterTarget = Math.Clamp(ReadInt(root, "counterTarget", 10), 1, 9999),
             Threshold = ReadDouble(root, "threshold", 0.80),
             LoopDelay = ReadDouble(root, "loopDelay", 0.12),
             SendTarget = "fallback",
@@ -283,7 +313,8 @@ public partial class MainWindow : Window
             message => Send("log", message),
             (state, attack, target) => Send("macroStatus", new { state, attack, target }),
             telemetry => Send("telemetry", telemetry.ToString() ?? ""),
-            captureProvider: captureAdapter);
+            captureProvider: captureAdapter,
+            counterStatus: (current, total) => Send("counterStatus", new { current, total }));
         _macroTask = worker.RunAsync();
         _ = ObserveMacroAsync(_macroTask);
         Send("status", "Macro started — capture uses MacroSuite CaptureOrchestrator");
@@ -476,6 +507,21 @@ public partial class MainWindow : Window
     static double ReadDouble(JsonElement root, string name, double fallback) =>
         root.TryGetProperty(name, out var value) && value.TryGetDouble(out double result) ? result : fallback;
 
+    static bool ReadBool(JsonElement root, string name, bool fallback = false) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean() : fallback;
+
+    static string[] ReadStringArray(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array)
+            return Array.Empty<string>();
+        var keys = new List<string>();
+        foreach (var item in value.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                keys.Add(item.GetString()!);
+        return keys.ToArray();
+    }
+
     async void OnClosing(object? sender, CancelEventArgs e)
     {
         if (_allowClose) return;
@@ -520,7 +566,7 @@ public partial class MainWindow : Window
 button,input,select{font:inherit}button{border:1px solid transparent;background:linear-gradient(135deg,#167e83,#1766a1);color:#f4ffff;border-radius:9px;padding:10px 15px;cursor:pointer;font-weight:600;transition:.18s}
 button:hover{filter:brightness(1.16);transform:translateY(-1px)}button.secondary{background:#1b2b42;border-color:#304660;color:#dceaff}button.warn{background:#512b38;border-color:#77404a;color:#ffdce0}
 input,select{background:#091525;color:#e7f1ff;border:1px solid #2b405b;border-radius:8px;padding:10px 11px;width:100%;margin:5px 0 10px;outline:none}
-input:focus,select:focus{border-color:#42cdbd;box-shadow:0 0 0 3px #42cdbd20}label,.hint{font-size:12px;color:var(--muted);line-height:1.6}
+input:focus,select:focus{border-color:#42cdbd;box-shadow:0 0 0 3px #42cdbd20}label,.hint{font-size:12px;color:var(--muted);line-height:1.6}.file-row{display:flex;gap:8px;align-items:center}.file-row input{flex:1;min-width:0}.file-row button{white-space:nowrap;padding:9px 13px;margin:5px 0 10px}.subpanel{margin-top:14px;background:#0c1727}.subpanel h3{margin:0 0 8px;font-size:14px}.check-grid{display:grid;grid-template-columns:repeat(4,minmax(70px,1fr));gap:8px}.check{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#13243a;border:1px solid #29415e;border-radius:8px;color:#dceaff;font-size:13px}.check input{width:auto;margin:0;accent-color:#42dfc1}.counter-config{display:flex;align-items:end;gap:24px;flex-wrap:wrap}.counter-config>div{width:180px}.counter-config input[type=number]{margin-bottom:0}
 .app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}.sidebar{border-right:1px solid #1d3048;background:#091321ee;padding:24px 16px;display:flex;flex-direction:column;gap:28px}
 .brand{display:flex;align-items:center;gap:11px;padding:0 9px}.brand-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#42dfc1,#2477b8);display:grid;place-items:center;color:#071622;font-size:20px;font-weight:900;box-shadow:0 8px 24px #28cdb533}
 .brand strong{font-size:16px;letter-spacing:1.2px}.brand small{display:block;color:#7893b2;font-size:10px;letter-spacing:1.7px;margin-top:3px}
@@ -597,10 +643,33 @@ pre{white-space:pre-wrap;overflow:auto;max-height:280px;background:#081321;borde
   <div class="panel"><h2>Macro Controller</h2><div class="grid">
    <div><label>Input Provider</label><select id="inputProvider"><option value="window-message">Window Message (default)</option><option value="directinput-hook">DirectInput Hook · x86 helper for DMO</option><option value="post-message">PostMessage (experimental)</option></select></div>
    <div><label>Detection Threshold</label><input id="threshold" type="number" value="0.80" step="0.01"></div>
-   <div><label>Search Template Path</label><input id="search" placeholder="Search template path"></div><div><label>HP100 Template Path</label><input id="hp100" placeholder="HP100 template path"></div>
-   <div><label>HP0 Template Path</label><input id="hp0" placeholder="HP0 template path"></div><div><label>Loop Delay (seconds)</label><input id="delay" type="number" value="0.12" step="0.01"></div>
-   <div><label>Attack Key</label><input id="attack" value="1" placeholder="Attack key"></div><div><label>Target Key</label><input id="target" value="TAB" placeholder="Target key"></div>
-  </div><div class="actions"><button onclick="send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKey:val('attack'),targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider')})">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div><div id="macro" class="section-note">Macro not running</div></div>
+   <div><label>Search Template Path</label><div class="file-row"><input id="search" placeholder="Search template path"><button class="secondary" onclick="browseTemplate('search')">Browse</button></div></div>
+   <div><label>HP100 Template Path</label><div class="file-row"><input id="hp100" placeholder="HP100 template path"><button class="secondary" onclick="browseTemplate('hp100')">Browse</button></div></div>
+   <div><label>HP0 Template Path</label><div class="file-row"><input id="hp0" placeholder="HP0 template path"><button class="secondary" onclick="browseTemplate('hp0')">Browse</button></div></div>
+   <div><label>Loop Delay (seconds)</label><input id="delay" type="number" value="0.12" step="0.01"></div>
+   <div><label>Target Key</label><input id="target" value="TAB" placeholder="Target key"></div>
+  </div>
+  <div class="panel subpanel"><h3>Attack Keys</h3><p class="hint">เลือกปุ่มโจมตีแต่ละปุ่มได้อย่างอิสระ ระบบจะส่งเฉพาะปุ่มที่ติ๊กไว้ตามลำดับ</p>
+   <div class="check-grid">
+    <label class="check"><input type="checkbox" id="attackKey1" value="1" checked> 1</label>
+    <label class="check"><input type="checkbox" id="attackKey2" value="2"> 2</label>
+    <label class="check"><input type="checkbox" id="attackKeyF1" value="F1"> F1</label>
+    <label class="check"><input type="checkbox" id="attackKeyF2" value="F2"> F2</label>
+    <label class="check"><input type="checkbox" id="attackKeyF3" value="F3"> F3</label>
+    <label class="check"><input type="checkbox" id="attackKeyF4" value="F4"> F4</label>
+    <label class="check"><input type="checkbox" id="attackKeyF5" value="F5"> F5</label>
+    <label class="check"><input type="checkbox" id="attackKeyF6" value="F6"> F6</label>
+   </div>
+  </div>
+  <div class="panel subpanel"><h3>Counter Loop</h3>
+   <div class="counter-config"><label class="check"><input type="checkbox" id="counterEnabled"> เปิดใช้งานตัวนับรอบ</label>
+    <div><label for="counterTarget">จำนวนรอบก่อนใช้ชุดปุ่ม</label><input id="counterTarget" type="number" min="1" max="9999" value="10"></div>
+   </div>
+   <div id="counterDisplay" class="section-note">Counter: ปิดใช้งาน</div>
+   <p class="hint">นับ 1 เมื่อยืนยัน HP0 ต่อเนื่องครบ 2 เฟรม เมื่อครบจำนวนที่กำหนด จะส่ง 7 → 8 → F7 → F8 แล้วเริ่มนับใหม่</p>
+  </div>
+  <div class="actions"><button onclick="startMacro()">Start Macro</button><button class="warn" onclick="send('stopMacro')">Stop Macro</button></div>
+  <div id="macro" class="section-note">Macro not running</div></div>
  </section>
  <section class="view" id="view-monitor">
   <div class="grid"><div class="panel"><h2>FrameGrab Reader</h2><p class="hint">เชื่อมต่อ Shared Memory Producer ที่รองรับ SharedFrameRing v2 — ภาพจะแสดงใน Live Capture Preview</p><input id="reader" placeholder="Shared Memory name"><div class="actions"><button onclick="send('connectFrameReader',{name:val('reader')})">Connect Reader</button><button class="secondary" onclick="send('disconnectFrameReader')">Disconnect</button></div><div id="readerStatus" class="section-note">Reader disconnected</div></div>
@@ -615,8 +684,15 @@ const send=(command,data={})=>window.chrome.webview.postMessage({command,...data
 const titles={dashboard:"Dashboard",game:"Game Window",vision:"Vision & Capture",macro:"Macro Controller",monitor:"Monitor & Tools",logs:"System Logs"};
 function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));document.getElementById('pageTitle').textContent=titles[name]||"Dashboard";}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
+function browseTemplate(templateId){send('browseTemplate',{templateId});}
+function startMacro(){
+ const attackKeys=['attackKey1','attackKey2','attackKeyF1','attackKeyF2','attackKeyF3','attackKeyF4','attackKeyF5','attackKeyF6'].filter(id=>document.getElementById(id).checked).map(id=>document.getElementById(id).value);
+ send('startMacro',{searchTemplate:val('search'),hp100Template:val('hp100'),hp0Template:val('hp0'),attackKeys,attackKey:attackKeys[0]||'',targetKey:val('target'),threshold:+val('threshold'),loopDelay:+val('delay'),inputProvider:val('inputProvider'),counterEnabled:document.getElementById('counterEnabled').checked,counterTarget:Math.max(1,Math.min(9999,parseInt(val('counterTarget'),10)||10))});
+}
 window.chrome.webview.addEventListener('message',e=>{
  const m=e.data,d=m.data;
+ if(m.type==='templateSelected'){document.getElementById(d.templateId).value=d.path;}
+ if(m.type==='counterStatus'){document.getElementById('counterDisplay').textContent='Counter: '+d.current+' / '+d.total;}
  if(m.type==='status')document.getElementById('status').textContent=d;
  if(m.type==='error')log('ERROR: '+d);
  if(m.type==='log')log(d);
