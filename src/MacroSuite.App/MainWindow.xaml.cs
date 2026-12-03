@@ -321,7 +321,7 @@ public partial class MainWindow : Window
             counterStatus: (current, total) => Send("counterStatus", new { current, total }));
         _macroTask = worker.RunAsync();
         _ = ObserveMacroAsync(_macroTask);
-        Send("status", "Macro started — DirectInput Hook only; x86 helper injection will be verified on first key");
+        Send("status", "Macro starting — DirectInput Hook only; input remains unverified until the x86 helper completes injection and pipe handshake");
     }
 
     async Task ObserveMacroAsync(Task task)
