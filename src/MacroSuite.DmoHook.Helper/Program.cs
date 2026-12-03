@@ -334,8 +334,15 @@ internal static class Program
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string? ExePath;
     }
 
-    static Exception Win32(string operation) =>
-        new InvalidOperationException($"{operation} failed (Win32={Marshal.GetLastWin32Error()})");
+    static Exception Win32(string operation)
+    {
+        int error = Marshal.GetLastWin32Error();
+        string message = new System.ComponentModel.Win32Exception(error).Message;
+        string guidance = operation == "VirtualAllocEx" && error == 5
+            ? " Windows denied remote-memory allocation although PROCESS_VM_OPERATION was requested. The target may enforce a process-protection policy. MacroSuite will stop here; it will not retry with elevated/debug privileges or bypass the target protection. Use an officially supported integration path if this process does not permit external hooks."
+            : "";
+        return new InvalidOperationException($"{operation} failed (Win32={error}: {message}).{guidance}");
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr handle);
