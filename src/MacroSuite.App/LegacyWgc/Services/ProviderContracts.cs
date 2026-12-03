@@ -29,16 +29,6 @@ public sealed class PrintWindowCaptureProvider : IWindowCaptureProvider
     public Mat Capture(nint hwnd) => BackgroundCapture.Capture(hwnd);
 }
 
-/// <summary>Preserves the project's tested background-input sequence; no SendInput/AMK path.</summary>
-public sealed class WindowMessageInputProvider : IInputProvider
-{
-    public string Id => "window-message";
-    public string DisplayName => "Win32 Window Message";
-    public void SendSequence(nint hwnd, string targetMode, string sequence, double keyDelay, CancellationToken token, Action<string> log)
-        => BackgroundInput.SendSequence(hwnd, targetMode, sequence, keyDelay, token, log);
-}
-
-
 public sealed class FallbackCaptureProvider : IWindowCaptureProvider, IDisposable
 {
     private readonly IReadOnlyList<IWindowCaptureProvider> _providers;
