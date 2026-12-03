@@ -147,8 +147,6 @@ public static class ProviderRegistry
     private static readonly IReadOnlyDictionary<string, Func<IInputProvider>> Input =
         new Dictionary<string, Func<IInputProvider>>(StringComparer.OrdinalIgnoreCase)
         {
-            ["window-message"] = () => new WindowMessageInputProvider(),
-            ["post-message"] = () => new PostMessageInputProvider(),
             ["directinput-hook"] = () => new DirectInputHookInputProvider()
         };
 
