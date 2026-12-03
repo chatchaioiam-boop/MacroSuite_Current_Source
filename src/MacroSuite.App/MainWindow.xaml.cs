@@ -277,8 +277,6 @@ public partial class MainWindow : Window
         if (!File.Exists(search) || !File.Exists(hp100) || !File.Exists(hp0))
             throw new FileNotFoundException("กรุณาระบุไฟล์ Search, HP100 และ HP0 Template ให้ครบ");
 
-        _macroCts?.Dispose();
-        _macroCts = new CancellationTokenSource();
         string inputProvider = "directinput-hook";
         if (inputProvider.Equals("directinput-hook", StringComparison.OrdinalIgnoreCase))
         {
@@ -312,6 +310,9 @@ public partial class MainWindow : Window
             InputProvider = inputProvider
         };
 
+        _macroCts?.Dispose();
+        _macroCts = new CancellationTokenSource();
+
         var captureAdapter = new MacroSuiteCaptureProviderAdapter(_capture, message => Send("log", message));
         var worker = new MacroWorker(config, _macroCts.Token,
             message => Send("log", message),
@@ -329,6 +330,16 @@ public partial class MainWindow : Window
         try { await task; Send("status", "Macro finished"); }
         catch (OperationCanceledException) { Send("status", "Macro stopped"); }
         catch (Exception ex) { Send("error", "Macro: " + ex.Message); }
+        finally
+        {
+            // A completed run must release its session state; do not clear a newer run.
+            if (ReferenceEquals(_macroTask, task))
+            {
+                _macroTask = null;
+                _macroCts?.Dispose();
+                _macroCts = null;
+            }
+        }
     }
 
     async Task StopMacroAsync()
